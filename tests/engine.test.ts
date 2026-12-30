@@ -256,3 +256,28 @@ describe('server batches', () => {
     expect(other.rejected[0]).toMatch('somewhere else');
   });
 });
+
+describe('tending one animal at a time', () => {
+  const herd = (hen: (number | null)[], inv = {}) => rich({ pens: { hen }, inv });
+  it('feeds only the animals picked, and uses that much feed', () => {
+    const s = act(herd([null, null, null], { chickenFeed: 3 }), { type: 'feed', animal: 'hen', which: [1] }, T0);
+    expect(s.pens.hen).toEqual([null, T0, null]);
+    expect(s.inv.chickenFeed).toBe(2);
+  });
+  it('collects only from the animals picked', () => {
+    const fed = T0 - 90_000, s = act(herd([fed, fed, null]), { type: 'gather', animal: 'hen', which: [0] }, T0);
+    expect(s.pens.hen).toEqual([null, fed, null]);
+    expect(s.inv.egg).toBe(1);
+    expect(() => act(s, { type: 'gather', animal: 'hen', which: [0] }, T0)).toThrow('Nothing is ready');
+  });
+  it('still does the whole pen when nobody is picked, as older versions of the game ask', () => {
+    expect(act(herd([null, null], { chickenFeed: 5 }), { type: 'feed', animal: 'hen' }, T0).pens.hen).toEqual([T0, T0]);
+  });
+  it('refuses a list that makes no sense', () => {
+    for (const which of [[], [9], [-1], [0.5], ['0'], 'all', [0, 0, 0, 0], null] as never[]) expect(() => act(herd([null, null], { chickenFeed: 5 }), { type: 'feed', animal: 'hen', which }, T0)).toThrow('not there');
+  });
+  it('one animal picked twice still eats once', () => {
+    const s = act(herd([null, null], { chickenFeed: 5 }), { type: 'feed', animal: 'hen', which: [0, 0] }, T0);
+    expect([s.pens.hen, s.inv.chickenFeed]).toEqual([[T0, null], 4]);
+  });
+});

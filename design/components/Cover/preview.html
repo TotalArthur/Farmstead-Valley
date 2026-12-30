@@ -1,0 +1,13 @@
+<!-- @dsCard height=300 -->
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>Cover</title><style>
+body { margin: 0; } .cover { position: relative; width: 960px; height: 300px; background: var(--cream); overflow: hidden; }
+svg { position: absolute; inset: 0; } h1 { position: absolute; left: 32px; bottom: 58px; margin: 0; width: 440px; font: 400 88px/.95 var(--font-head); color: var(--ink); } p { position: absolute; left: 34px; bottom: 26px; margin: 0; font: 600 14px/1.35 var(--font-text); color: var(--soft); }
+.sea { fill: var(--sea); } .sand { fill: var(--art-sand); } .cliff { fill: var(--art-sandDeep); } .grass { fill: var(--art-grass); } .dark { fill: var(--art-grassDark); } .terra { fill: var(--art-terra); } .plum { fill: var(--art-plum); }
+</style></head><body><div class="cover">
+<!-- Blocks: sea 480x300, one art-sand slab, art-grass field, art-terra and art-plum tiles.
+     Arrangement: one stepped island cut from isometric tiles, bleeding off the right edge.
+     Pattern: the game's own grass checker, because every object in the game is placed on that grid.
+     Scale: tiles keep the 160 by 96 grid square at half size, 80 by 48. -->
+<svg viewBox="0 0 960 300" aria-hidden="true"><rect class="sea" x="480" width="480" height="300"/><path class="cliff" d="M520 134L760 278L1000 134V160L760 304L520 160Z"/><path class="sand" d="M760 -10L1000 134L760 278L520 134Z"/><path class="dark" d="M760 38l40 24l-40 24l-40 -24z"/><path class="terra" d="M720 62l40 24l-40 24l-40 -24z"/><path class="dark" d="M680 86l40 24l-40 24l-40 -24z"/><path class="grass" d="M640 110l40 24l-40 24l-40 -24z"/><path class="grass" d="M800 62l40 24l-40 24l-40 -24z"/><path class="dark" d="M760 86l40 24l-40 24l-40 -24z"/><path class="grass" d="M720 110l40 24l-40 24l-40 -24z"/><path class="dark" d="M680 134l40 24l-40 24l-40 -24z"/><path class="terra" d="M840 86l40 24l-40 24l-40 -24z"/><path class="grass" d="M800 110l40 24l-40 24l-40 -24z"/><path class="dark" d="M760 134l40 24l-40 24l-40 -24z"/><path class="grass" d="M720 158l40 24l-40 24l-40 -24z"/><path class="grass" d="M880 110l40 24l-40 24l-40 -24z"/><path class="dark" d="M840 134l40 24l-40 24l-40 -24z"/><path class="plum" d="M800 158l40 24l-40 24l-40 -24z"/><path class="dark" d="M760 182l40 24l-40 24l-40 -24z"/></svg>
+<h1>Farmstead Valley</h1><p>Chunky, sunny, low-poly island farming.</p></div></body></html>

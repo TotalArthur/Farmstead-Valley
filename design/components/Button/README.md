@@ -1,0 +1,1 @@
+A chunky button with a solid lower lip. Use one `green` button per panel for the main action. `pink` spends gems or removes something, `blue` changes a setting and `plain` backs out. Labels are one to three words that name the action, with the cost inside the button. Disable it only when the reason is shown next to it.

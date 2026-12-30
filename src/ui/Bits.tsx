@@ -11,8 +11,8 @@ export const Coins = ({ n, short }: { n: number; short?: boolean }) =>
   <span className={short ? 'price short' : 'price'}><Icon id="coin" size={24} />{n === 0 ? 'Free' : n.toLocaleString('en-GB')}</span>;
 export const Gems = ({ n }: { n: number }) => <span className="price"><Icon id="gem" size={22} />{n}</span>;
 
-export function Button({ children, onClick, tone = 'green', disabled, label }: { children: ReactNode; onClick: () => void; tone?: 'green' | 'blue' | 'pink' | 'plain'; disabled?: boolean; label?: string }) {
-  return <button className={`btn ${tone}`} disabled={disabled} aria-label={label} onClick={() => { play('tap'); onClick(); }}>{children}</button>;
+export function Button({ children, onClick, tone = 'green', disabled, label, name }: { /** Lets the guide find it. */ name?: string; children: ReactNode; onClick: () => void; tone?: 'green' | 'blue' | 'pink' | 'plain'; disabled?: boolean; label?: string }) {
+  return <button className={`btn ${tone}${name ? ` ${name}` : ''}`} disabled={disabled} aria-label={label} onClick={() => { play('tap'); onClick(); }}>{children}</button>;
 }
 export const act = (a: Action) => game.dispatch(a);
 
@@ -32,19 +32,20 @@ export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: nu
   })}</ul>
 );
 
-export function Sheet({ title, icon, children, wide }: { title: string; icon?: string; children: ReactNode; wide?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
+export function Sheet({ title, icon, children, wide, onClose = () => ui.open(null) }: { title: string; icon?: string; children: ReactNode; wide?: boolean; onClose?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null), close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     const last = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.open(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current === [...document.querySelectorAll('[role=dialog]')].at(-1)) close.current(); }; // only the one on top
     addEventListener('keydown', key);
     return () => { removeEventListener('keydown', key); last?.focus?.(); };
   }, []);
   return (
-    <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) ui.open(null); }}>
+    <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={wide ? 'sheet wide' : 'sheet'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
-        <header>{icon && <Icon id={icon} size={52} />}<h2>{title}</h2><button className="close" aria-label="Close" onClick={() => { play('tap'); ui.open(null); }} /></header>
+        <header>{icon && <Icon id={icon} size={52} />}<h2>{title}</h2><button className="close" aria-label="Close" onClick={() => { play('tap'); onClose(); }} /></header>
         <div className="body">{children}</div>
       </div>
     </div>

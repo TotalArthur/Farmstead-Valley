@@ -1,6 +1,8 @@
 import { act, RuleError, settle, type Action, type GameState } from '@/core/engine';
+import { LEGAL_VERSION, type Player } from '@/core/player';
 import { MAX_BATCH } from '@/core/protocol';
-import { openBackend, type Backend } from './backend';
+import { AccountError, openBackend, type Backend } from './backend';
+import { showFarm } from './showfarm';
 
 type Listener = () => void;
 const clientId = Math.random().toString(36).slice(2);
@@ -12,6 +14,9 @@ const clientId = Math.random().toString(36).slice(2);
 class GameClient {
   state: GameState | null = null;
   backend: Backend | null = null;
+  player: Player | null = null;
+  /** False on the welcome screen, where the farm is only for show. */
+  live = false;
   offline = false;
   error: string | null = null;
   private confirmed: GameState | null = null;
@@ -29,6 +34,8 @@ class GameClient {
   onNotice = (f: (message: string) => void) => { this.notices.add(f); return () => { this.notices.delete(f); }; };
   onAction = (f: (a: Action, before: GameState, after: GameState) => void) => { this.actions.add(f); return () => { this.actions.delete(f); }; };
   notice(message: string) { this.notices.forEach(f => f(message)); }
+  /** Something outside the farm changed, such as the login. */
+  changed() { this.state = this.state && { ...this.state }; this.emit(); }
   private emit() { this.listeners.forEach(f => f()); }
 
   private started = false;
@@ -36,9 +43,9 @@ class GameClient {
     if (this.started) return;
     this.started = true;
     try {
-      this.backend = await openBackend();
-      await this.refresh();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.backend?.online) void this.refresh().catch(() => this.lost()); });
+      this.backend ??= await openBackend();
+      if (this.backend.account?.info().kind === 'none') { this.state = showFarm(Date.now()); this.emit(); } else await this.enter();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.live && this.backend?.online) void this.refresh().catch(() => this.lost()); });
       setInterval(() => this.tick(), 1000);
     } catch (e) {
       console.error(e);
@@ -47,13 +54,20 @@ class GameClient {
       this.emit();
     }
   }
+  /** Open the farm of whoever is signed in. */
+  async enter() { await this.refresh(); this.emit(); }
+  /** An account still needs a farmer name, or hasn't agreed to the latest terms. */
+  get unfinished() { return this.live && this.backend?.account?.info().kind === 'member' && this.player?.legal !== LEGAL_VERSION; }
+  setPlayer(player: Player) { this.player = player; this.changed(); }
   private async refresh() {
-    if (this.sending || this.pending.length) return;
+    if (this.closed || this.sending || this.pending.length) return;
     const r = await this.backend!.load();
     if (this.sending || this.pending.length) return; // the player acted while we were asking
+    if (r.player !== undefined) this.player = r.player;
     this.accept(r.state, r.seq, r.now);
   }
   private accept(state: GameState, seq: number, now: number) {
+    this.live = true; // only a real farm gets here
     this.confirmed = state;
     this.seq = seq;
     // Ignores travel time, so our clock runs a touch behind the server and never ahead of it.
@@ -74,7 +88,7 @@ class GameClient {
 
   /** Returns true if the rules allowed it. Shows the reason if not. */
   dispatch(a: Action): boolean {
-    if (!this.state) return false;
+    if (!this.state || !this.live || this.closed) return false;
     if (this.offline) { this.notice('No connection. Trying to get back to your farm.'); return false; }
     const before = this.state;
     try {
@@ -112,6 +126,18 @@ class GameClient {
     this.offline = true;
     this.emit();
     setTimeout(() => { if (this.pending.length) void this.flush(); else void this.refresh().catch(() => this.lost()); }, 4000);
+  }
+  private closed = false;
+  /** Finish saving this farm, stop play, then sign in or out and start again. */
+  async leave(go: () => Promise<void>) {
+    const until = Date.now() + 10_000;
+    while (this.sending || this.pending.length) {
+      if (this.offline || Date.now() > until) throw new AccountError('No connection, so your last moves are not saved yet. Try again in a moment.');
+      if (this.sending) await new Promise(f => setTimeout(f, 50)); else await this.flush();
+    }
+    this.closed = true;
+    try { await go(); } catch (e) { this.closed = false; throw e; }
+    location.reload();
   }
   resetLocal() { this.backend?.reset?.(); location.reload(); }
 }

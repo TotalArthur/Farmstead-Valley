@@ -1,9 +1,10 @@
+import type { Player } from './player';
 import { act, RuleError, type Action, type GameState } from './engine';
 
 /** What the client sends. `seq` numbers each action so a retried batch is never applied twice. */
 export interface Batch { client: string; firstSeq: number; actions: Action[] }
 export interface Save { state: GameState; seq: number; client: string }
-export interface Reply { state: GameState; seq: number; now: number; rejected: string[] }
+export interface Reply { state: GameState; seq: number; now: number; rejected: string[]; /** Sent when a farm is loaded. Null until an account is finished. */ player?: Player | null }
 export const MAX_BATCH = 50;
 
 /** Run a batch against the stored save. Used inside the Cloud Function transaction. */

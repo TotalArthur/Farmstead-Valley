@@ -19,6 +19,8 @@ Open http://localhost:3000. With no Firebase keys set, the farm is saved in your
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Static site in `out/` |
 | `npm run art` | Re-render every sprite, icon and the island (needs Playwright with Chromium) |
+| `npm run design` | Gather the design system into `.design/project` |
+| `npm run deploy` | Test, build and put the game live |
 | `npm run emulators` | Local Firebase, for testing cloud saves (needs a recent JDK) |
 
 ## How it fits together
@@ -30,6 +32,7 @@ Open http://localhost:3000. With no Firebase keys set, the farm is saved in your
 | `src/game` | Phaser 4 scene. `layout.json` holds the drawing scale, boats and sea rocks |
 | `src/ui` | React panels and HUD |
 | `functions` | One Cloud Function, `play`, the only thing allowed to change a cloud save |
+| `design` | Style guide, colours, components and every texture as its own picture |
 | `tools/art` | The art. Every model is code, rendered to sprites with a toon shader |
 
 The client sends what it wants to do, never what it has. The server runs the same rules with its own clock inside a transaction, so changing a device clock or editing a request gains nothing. Saves kept in the browser do not have that protection, since there is no server to ask.
@@ -60,21 +63,20 @@ $$C = 1.3\sum_{i=1}^{k} n_i\,p_i$$
 
 ## Turn on cloud saves
 
-1. Create a Firebase project on the Blaze plan, then enable Anonymous sign-in and Firestore.
+1. Create a Firebase project on the Blaze plan, then enable Anonymous, Email/Password and Google sign-in, and Firestore.
 2. Copy `.env.example` to `.env.local` and fill in the web app keys.
 3. Install the function's packages, build, and deploy.
 
 ```bash
 npm install --prefix functions
-npm run build
-npx firebase-tools deploy --project YOUR_PROJECT_ID
+npm run deploy
 ```
 
 Before opening it to the public, turn on App Check and set a budget alert.
 
 ## Changing the art
 
-Models are in `tools/art/models.js` and the palette is in `tools/art/kit.js`. Render just what you touched:
+Models are in `tools/art/models.js` and the palette is in `design/tokens.json`. Render just what you touched:
 
 ```bash
 npm run art -- cow bakery
@@ -85,5 +87,7 @@ Each model is centred on the squares it takes up, and `npm run art` stops with a
 Changing `world.json` or `layout.json` needs `npm run art -- ground`, which redraws the island and the haze over locked land.
 
 ## Status
+
+Alpha. See `CHANGELOG.md` for each update and `CLAUDE.md` for the rules on making one.
 
 Covers phase 0 and the phase 1 feature list from the build brief: 6 crops, 3 animals, 4 buildings, truck orders, Farmhouse levels 1 to 10, builders, storage, gems, free placement, paths, decorations, land permits and an installable web app. Cloud saves are written and need a Firebase project to go live. Visits, trading and co-ops are phase 2. There are no loot boxes, energy limits or purchases.
