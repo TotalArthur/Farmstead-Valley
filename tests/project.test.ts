@@ -26,7 +26,7 @@ it('uses the scene colours in design/tokens.json', () => {
   expect(read('tools/art/ground.js')).toContain(colours.get('foam'));
 });
 it('keeps a texture for every sprite', () => {
-  const frames = Object.keys(JSON.parse(read('public/assets/sprites.json')).frames).filter(f => !f.endsWith('_shadow'));
+  const frames = Object.keys(JSON.parse(read('public/assets/sprites.json')).frames).filter(f => !/_(shadow|t)$/.test(f));
   expect(readdirSync(new URL('../design/textures', import.meta.url)).map(f => f.replace('.png', '')).sort()).toEqual(frames.sort());
   for (const crop of Object.keys(CROPS)) expect(existsSync(new URL(`../public/assets/icons/${crop}.webp`, import.meta.url))).toBe(true);
 });

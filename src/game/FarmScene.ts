@@ -6,7 +6,7 @@ import {
   canClaim, canPlace, cellAt, cellNo, isRoad, landCost, landOpen, levelAt, occupant, onOwnLand, PARCELS, parcelCentre, parcelOf, permits, SCENERY, sizeOf, WIDTH, WORLD, type Cell,
 } from '@/core/land';
 import { game } from '@/client/game';
-import { levelOf, look } from '@/client/looks';
+import { canTurn, levelOf, look } from '@/client/looks';
 import { prefs, sharpness } from '@/client/prefs';
 import { play } from '@/client/sound';
 import { evening } from './evening';
@@ -18,6 +18,10 @@ interface Thing { main: Img; shadow?: Img; frame: string; x: number; z: number; 
 interface Beast { img: Img; shadow: Img; x: number; z: number; /** Shows over its head when it has something for you. */ pip: Phaser.GameObjects.Container }
 interface Bubble { box: Phaser.GameObjects.Container; icon: Img; label: Phaser.GameObjects.Text; y: number }
 interface GroundInfo { w: number; h: number; ox: number; oy: number; home: Point; chunks: { x: number; y: number }[] }
+/** Turned pictures live on a sheet of their own. */
+const sheet = (name: string) => (/_t(_shadow)?$/.test(name) ? 'turned' : 's');
+/** How long a finger rests on something before it is picked up, in ms. */
+const HOLD = 420;
 type Mode = 'pan' | 'hand' | 'carry' | 'path' | 'lift';
 
 const { heights, tileW, tileH } = layout;
@@ -57,10 +61,14 @@ export class FarmScene extends Phaser.Scene {
   private truck!: { img: Img; shadow: Img };
   private grid!: Phaser.GameObjects.Graphics;
   private mark!: Phaser.GameObjects.Graphics;
+  /** Lights up the ground beneath whatever is picked. */
+  private under!: Phaser.GameObjects.Graphics;
   private driving = false;
   /** Something being dragged, drawn at this cell until it is let go. */
   private carry: (Cell & { key: string; size: number; dx: number; dz: number }) | null = null;
   private gesture: { mode: Mode; x: number; y: number; lastX: number; lastY: number; moved: boolean; done: Set<number> } | null = null;
+  /** Counts down to picking something up. Real time, as the game's own clock drags on a slow phone. */
+  private holding: ReturnType<typeof setTimeout> | undefined;
   private pinch: { span: number; x: number; y: number } | null = null;
   private glide = new Phaser.Math.Vector2();
   private off: (() => void)[] = [];
@@ -77,7 +85,7 @@ export class FarmScene extends Phaser.Scene {
   preload() {
     this.load.setPath(`${BASE}assets/`);
     this.load.json('groundInfo', file('ground.json'));
-    this.load.json('spritesInfo', file('sprites.json'));
+    for (const n of ['sprites', 'turned']) this.load.json(`${n}Info`, file(`${n}.json`));
     for (let i = 0; i < 4; i++) this.load.image(`ground${i}`, file(`ground${i}.webp`));
     this.load.image('home', file('home.webp'));
     this.load.json('cityInfo', file('city.json'));
@@ -86,6 +94,7 @@ export class FarmScene extends Phaser.Scene {
     this.load.json('landInfo', file('land.json'));
     this.load.image('water', file('water.webp'));
     this.load.atlas('s', file('sprites.webp'), file('sprites.json'));
+    this.load.atlas('turned', file('turned.webp'), file('turned.json'));
     for (const i of [...OWN_ICONS, ...Object.values(ANIMALS).flatMap(a => [a.makes, a.feed]), ...Object.keys(RECIPES)])
       if (!this.textures.exists(`i_${i}`)) this.load.image(`i_${i}`, file(`icons/${i}.webp`));
   }
@@ -93,8 +102,7 @@ export class FarmScene extends Phaser.Scene {
   create() {
     const g = this.cache.json.get('groundInfo') as GroundInfo;
     this.origin = { x: g.ox, y: g.oy, w: g.w, h: g.h };
-    const frames = (this.cache.json.get('spritesInfo') as { frames: Record<string, { anchor: Point }> }).frames;
-    for (const [k, f] of Object.entries(frames)) this.anchors[k] = f.anchor;
+    for (const n of ['spritesInfo', 'turnedInfo']) for (const [k, f] of Object.entries((this.cache.json.get(n) as { frames: Record<string, { anchor: Point }> }).frames)) this.anchors[k] = f.anchor;
     const cuts = (this.cache.json.get('landInfo') as { frames: Record<string, { at: Point }> }).frames;
     this.cameras.main.setBackgroundColor(SEA);
 
@@ -108,6 +116,7 @@ export class FarmScene extends Phaser.Scene {
     this.truck = { img: this.sprite('truck_s', 0, 0), shadow: this.shadow('truck_s', 0, 0) };
     this.borders = this.add.graphics().setDepth(D.border);
     this.grid = this.add.graphics().setDepth(D.grid).setVisible(false);
+    this.under = this.add.graphics().setDepth(D.grid);
     this.mark = this.add.graphics().setDepth(D.mark).setAlpha(0.75);
 
     this.makeTextures();
@@ -130,6 +139,7 @@ export class FarmScene extends Phaser.Scene {
     this.off.push(game.onAction((a, before, after) => this.react(a, before, after)), game.subscribe(() => this.sync()), ui.subscribe(() => { if (!ui.get().hand) this.handAt = null; this.sync(); }), ui.onUse((x, y) => this.reach({ x: x / this.scale.zoom, y: y / this.scale.zoom })), ui.onLook(t => this.look(t)), ui.onFind(t => this.find(t)), prefs.subscribe(() => this.settled()));
     this.events.once('shutdown', () => this.off.forEach(f => f()));
     this.events.once('destroy', () => this.off.forEach(f => f()));
+    this.off.push(() => clearTimeout(this.holding));
     this.sync();
     if (!game.live) this.startShow();
   }
@@ -162,7 +172,7 @@ export class FarmScene extends Phaser.Scene {
     return { x: this.origin.x + ((x - z) * tileW) / 2, y: this.origin.y + ((x + z) * tileH) / 2 - h * layout.pxPerUnitY };
   }
   private depth = (x: number, z: number) => (x + z) * 50;
-  private setFrame(img: Img, name: string) { const a = this.anchors[name]; img.setFrame(name).setOrigin(a.x, a.y); return img; }
+  private setFrame(img: Img, name: string) { const a = this.anchors[name]; img.setTexture(sheet(name), name).setOrigin(a.x, a.y); return img; }
   private sprite(name: string, x: number, z: number, bias = 0) {
     const p = this.iso(x, z);
     return this.setFrame(this.add.image(p.x, p.y, 's', name), name).setDepth(this.depth(x, z) + bias);
@@ -200,6 +210,8 @@ export class FarmScene extends Phaser.Scene {
     this.tweens.add({ targets: o, scaleX: 1 + amount * 0.6, scaleY: 1 - amount, duration: 90, yoyo: true, ease: 'Quad.out' });
   }
   private bedAt(s: GameState, i: number) { const b = this.carry?.key === `plot:${i}` ? this.carry : s.beds[i]; return { x: b.x + 0.5, z: b.z + 0.5 }; }
+  /** The picture for something, facing the way the player turned it. */
+  private way(s: GameState, key: string, frame: string) { return s.turned.includes(key) && this.anchors[`${frame}_t`] ? `${frame}_t` : frame; }
   /** Middle of a building, following the finger while it is carried. */
   private centre(s: GameState, id: string): Cell | null {
     const at = this.carry?.key === id ? this.carry : s.spots[id];
@@ -246,7 +258,7 @@ export class FarmScene extends Phaser.Scene {
       // on the small island these would fall past the cliff and seem to float on the sea
       thing.shadow?.setVisible(!this.home || !(t.x === WORLD.parcel || (t.z === WORLD.parcel && levelAt(t.x, t.z) === 2)));
     });
-    for (const d of s.decor) { const at = this.carry?.key === `decor:${d.id}` ? this.carry : d; this.put(`decor:${d.id}`, d.item, at.x + 0.5, at.z + 0.5, { pop: !first }); }
+    for (const d of s.decor) { const at = this.carry?.key === `decor:${d.id}` ? this.carry : d; this.put(`decor:${d.id}`, this.way(s, `decor:${d.id}`, d.item), at.x + 0.5, at.z + 0.5, { pop: !first }); }
     this.syncPaths(s);
 
     s.plots.forEach((p, i) => {
@@ -261,9 +273,9 @@ export class FarmScene extends Phaser.Scene {
     const ids = Object.keys(s.spots);
     for (const id of ids) {
       const { x, z } = this.centre(s, id)!;
-      if (id === 'orders') { this.put(id, 'board', x - 0.68, z - 0.1); if (!this.driving) this.parkTruck(x, z); }
+      if (id === 'orders') { const [a, b] = s.turned.includes(id) ? [0.1, 0.68] : [0.68, 0.1]; this.put(id, this.way(s, id, 'board'), x - a, z - b); if (!this.driving) this.parkTruck(s); }
       else if (isPen(id) && s.pens[id]) this.syncPen(id, s, x, z);
-      else this.put(id, levelOf(s, id) ? look(id, levelOf(s, id)) : s.buildings[id] ? id : isPen(id) ? 'site3' : 'site', x, z, { pop: !first });
+      else this.put(id, this.way(s, id, levelOf(s, id) ? look(id, levelOf(s, id)) : s.buildings[id] ? id : isPen(id) ? 'site3' : 'site'), x, z, { pop: !first });
     }
     if (edit?.tool === 'place') { const n = sizeOf(edit.target) / 2; this.put('ghost', isPen(edit.target) ? `${edit.target}Back` : edit.target, edit.x + n, edit.z + n).main.setAlpha(0.85); if (isPen(edit.target)) this.put('ghost:front', `${edit.target}Front`, edit.x + n, edit.z + n, { bias: 1 }).main.setAlpha(0.85); }
     for (const [key, t] of this.things) if (!t.live) {
@@ -361,6 +373,10 @@ export class FarmScene extends Phaser.Scene {
       for (let n = 0; n < WIDTH * WORLD.map.length; n++) { const c = cellAt(n); if (onOwnLand(s, c.x, c.z)) this.diamond(this.grid, c.x, c.z); }
     }
     this.mark.clear();
+    const { panel } = ui.get(), picked = !this.carry && edit?.tool === 'move' && edit.key ? this.standing(s, edit.key) : null;
+    const wild = panel?.kind === 'wild' ? this.things.get(panel.target) : null, on = picked ?? (wild ? { x: Math.floor(wild.x), z: Math.floor(wild.z), size: 1 } : null);
+    this.under.clear().fillStyle(GOLD, 0.4).lineStyle(5, GOLD, 1);
+    if (on) for (let j = 0; j < on.size; j++) for (let i = 0; i < on.size; i++) this.diamond(this.under, on.x + i, on.z + j);
     const c = this.carry, held: (Cell & { size: number; key?: string }) | null = c && c.key !== 'ghost' ? c : edit?.tool === 'place' ? { x: edit.x, z: edit.z, size: sizeOf(edit.target) } : null;
     if (held) {
       const ok = canPlace(s, held.size, held.x, held.z, held.key), color = ok ? FITS : 0xe2564b;
@@ -402,7 +418,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private syncPen(id: string, s: GameState, x: number, z: number) {
-    this.put(id, `${id}Back`, x, z, { bias: -90 });
+    this.put(id, this.way(s, id, `${id}Back`), x, z, { bias: -90 });
     this.put(`${id}:front`, `${id}Front`, x, z, { bias: 80 });
     const herd = (this.herds[id] ??= []);
     while (herd.length < s.pens[id].length) {
@@ -479,23 +495,25 @@ export class FarmScene extends Phaser.Scene {
       const crop = before.plots[i]?.crop;
       if (!crop || after.plots[i]) continue;
       const q = this.bedAt(after, i), p = this.iso(q.x, q.z);
-      this.fly(p.x, p.y - 40, crop, `+${CROPS[crop].yield}`); this.scatter(p.x, p.y - 30); play('pop');
+      this.fly(p.x, p.y - 40, crop, `+${CROPS[crop].yield}`); this.fly(p.x + 34, p.y + 10, 'xp', `+${CROPS[crop].xp}`, 240); this.scatter(p.x, p.y - 30); play('pop');
     }
     if (a.type === 'plant') play('plant');
     if (a.type === 'collect') {
       let n = 0;
       for (const r of Object.keys(RECIPES)) if (gained(r) > 0) this.flyAt(a.building, r, `+${gained(r)}`, 160 * n++);
+      const done = before.buildings[a.building].queue.slice(0, before.buildings[a.building].queue.length - after.buildings[a.building].queue.length);
+      this.flyAt(a.building, 'xp', `+${done.reduce((sum, j) => sum + RECIPES[j.recipe].xp, 0)}`, 160 * n);
       this.popThing(a.building); play('pop');
     }
     if (a.type === 'gather' || a.type === 'feed') this.herds[a.animal]?.forEach((h, i) => {
       if (before.pens[a.animal][i] === after.pens[a.animal][i]) return;
       this.pop(h.img, 0.2);
-      if (a.type === 'gather') { this.fly(h.img.x, h.pip.y - 40, ANIMALS[a.animal].makes, '+1'); play('pop'); } else { this.scatter(h.img.x, h.img.y - 20); play('plant'); }
+      if (a.type === 'gather') { this.fly(h.img.x, h.pip.y - 40, ANIMALS[a.animal].makes, '+1'); this.fly(h.img.x + 34, h.pip.y + 10, 'xp', `+${ANIMALS[a.animal].xp}`, 240); play('pop'); } else { this.scatter(h.img.x, h.img.y - 20); play('plant'); }
     });
     if (a.type === 'craft') { this.popThing(RECIPES[a.recipe].building); play('tap'); }
     if (a.type === 'build') play('build');
     if (a.type === 'sell') play('coins');
-    if (a.type === 'move' || a.type === 'plot' || a.type === 'decorate' || a.type === 'store' || a.type === 'path') play('plant');
+    if (a.type === 'move' || a.type === 'turn' || a.type === 'plot' || a.type === 'decorate' || a.type === 'store' || a.type === 'path') play('plant');
     if (a.type === 'clear') { const t = WORLD.scenery[a.scenery], p = this.iso(t.x + 0.5, t.z + 0.5); play('build'); this.fly(p.x, p.y - 40, 'xp', '+' + (SCENERY[t.s].xp)); }
     if (a.type === 'land') { play('level'); const c = parcelCentre(a.parcel); this.panTo(c.x, c.z); }
     if (a.type === 'deliver') {
@@ -535,7 +553,9 @@ export class FarmScene extends Phaser.Scene {
 
   private cityAt(p: Point) { const w = this.cameras.main.getWorldPoint(p.x, p.y), a = (w.x - this.origin.x) / (tileW / 2), b = (w.y - this.origin.y + heights[1] * layout.pxPerUnitY) / (tileH / 2), { x, z, map } = layout.city; return !this.home && (map[Math.floor((b - a) / 2) - z]?.[Math.floor((a + b) / 2) - x] ?? '.') !== '.'; }
 
-  private parkTruck(x: number, z: number) { this.setTruck('truck_s'); this.truckAt(x + 0.42, z + 0.15); }
+  /** Where the truck waits, in front of the order board whichever way that faces. */
+  private bay(s: GameState) { const c = this.centre(s, 'orders')!, [a, b] = s.turned.includes('orders') ? [0.15, 0.42] : [0.42, 0.15]; return { x: c.x + a, z: c.z + b }; }
+  private parkTruck(s: GameState) { this.setTruck(s.turned.includes('orders') ? 'truck_e' : 'truck_s'); const b = this.bay(s); this.truckAt(b.x, b.z); }
   private setTruck(name: string) { if (this.truck.img.frame.name !== name) { this.setFrame(this.truck.img, name); this.setFrame(this.truck.shadow, `${name}_shadow`); } }
   private truckAt(x: number, z: number) {
     const p = this.iso(x, z, levelAt(Math.floor(x), Math.floor(z)) ? undefined : heights[1]);
@@ -566,8 +586,8 @@ export class FarmScene extends Phaser.Scene {
   private drive() {
     if (this.driving || !game.state) return;
     this.driving = true;
-    const stops = this.route(game.state), c = this.centre(game.state, 'orders')!;
-    stops[0] = { x: c.x + 0.42, z: c.z + 0.15 };
+    const stops = this.route(game.state);
+    stops[0] = this.bay(game.state);
     const lengths = stops.slice(1).map((b, i) => Math.hypot(b.x - stops[i].x, b.z - stops[i].z)), total = lengths.reduce((a, b) => a + b, 0);
     const at = { d: 0 };
     const move = (laden: boolean) => {
@@ -579,7 +599,7 @@ export class FarmScene extends Phaser.Scene {
       const fade = Phaser.Math.Clamp((total - at.d) / 0.9, 0, 1);
       this.truck.img.setAlpha(fade); this.truck.shadow.setAlpha(fade);
     };
-    this.setTruck('laden_s');
+    this.setTruck(game.state.turned.includes('orders') ? 'laden_e' : 'laden_s');
     this.tweens.chain({
       targets: at, onComplete: () => { this.driving = false; this.truck.img.setAlpha(1); this.truck.shadow.setAlpha(1); this.sync(); },
       tweens: [
@@ -607,7 +627,7 @@ export class FarmScene extends Phaser.Scene {
     for (const [key, { main: m }] of this.things) {
       if (key.startsWith('path:') || m.depth <= depth) continue;
       const x = w.x - (m.x - m.width * m.originX), y = w.y - (m.y - m.height * m.originY);
-      if (x < 0 || y < 0 || x >= m.width || y >= m.height || !((this.textures.getPixelAlpha(x, y, 's', m.frame.name) ?? 0) > 40)) continue;
+      if (x < 0 || y < 0 || x >= m.width || y >= m.height || !((this.textures.getPixelAlpha(x, y, m.texture.key, m.frame.name) ?? 0) > 40)) continue;
       best = key; depth = m.depth;
     }
     if (best) return best.replace(/^crop:/, 'plot:').replace(/:front$/, '');
@@ -624,6 +644,8 @@ export class FarmScene extends Phaser.Scene {
     if (edit) mode = this.editDown(s, edit, p);
     else if (hand) { mode = 'hand'; this.handAt = null; }
     this.gesture = { mode, x: p.x, y: p.y, lastX: p.x, lastY: p.y, moved: false, done: new Set() };
+    clearTimeout(this.holding);
+    if (mode === 'pan' && !edit && game.live) this.holding = setTimeout(() => this.lift(p), HOLD);
     this.work(p);
   }
   private editDown(s: GameState, edit: Edit, p: Point): Mode {
@@ -637,14 +659,28 @@ export class FarmScene extends Phaser.Scene {
       return 'carry';
     }
     if (edit.tool === 'move') {
-      const key = this.pick(p), at = key && (s.spots[key] ?? (key.startsWith('plot:') ? s.beds[Number(key.slice(5))] : s.decor.find(d => `decor:${d.id}` === key)));
+      const key = this.pick(p), at = key && this.standing(s, key);
       if (!key || !at) return 'pan';
-      const size = s.spots[key] ? sizeOf(key) : 1;
-      this.carry = { key, size, x: at.x, z: at.z, dx: c ? c.x - at.x : 0, dz: c ? c.z - at.z : 0 };
-      this.sync();
+      this.carry = { key, ...at, dx: c ? c.x - at.x : 0, dz: c ? c.z - at.z : 0 };
+      if (edit.key !== key) ui.set({ edit: { tool: 'move', key } }); // redraws through the ui listener
+      else this.sync();
       return 'carry';
     }
     return 'pan';
+  }
+  /** Where something that can be moved is, and how many squares it covers each way. */
+  private standing(s: GameState, key: string): (Cell & { size: number }) | null {
+    const at = s.spots[key] ?? (key.startsWith('plot:') ? s.beds[Number(key.slice(5))] : s.decor.find(d => `decor:${d.id}` === key));
+    return at ? { x: at.x, z: at.z, size: s.spots[key] ? sizeOf(key) : 1 } : null;
+  }
+  /** A finger has rested on a building or decoration for a moment, so pick it up. */
+  private lift(p: Phaser.Input.Pointer) {
+    const s = game.state, g = this.gesture, { edit, hand } = ui.get(), key = this.pick(p);
+    if (!s || !g || g.mode !== 'pan' || g.moved || !p.isDown || edit || hand || !key || key.startsWith('plot:') || !this.standing(s, key)) return;
+    play('tap'); navigator.vibrate?.(15);
+    ui.edit({ tool: 'move', key });
+    g.mode = this.editDown(s, { tool: 'move', key }, p);
+    this.popThing(key);
   }
   private span() { const a = this.input.pointer1, b = this.input.pointer2; return { span: Phaser.Math.Distance.Between(a.x, a.y, b.x, b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
@@ -741,6 +777,7 @@ export class FarmScene extends Phaser.Scene {
       if (!this.home && parcel >= 0 && !s.land.includes(parcel)) key = `land:${parcel}`;
       else if (on && s.spots[on]) key = on;
       else if (bed >= 0) key = `plot:${bed}`;
+      else if (on?.startsWith('scenery:')) key = on;
       else { const w = this.cameras.main.getWorldPoint(p.x, p.y); if (this.truck.img.getBounds().contains(w.x, w.y) && !this.driving) key = 'orders'; }
       this.input.setDefaultCursor(key || this.cityAt(p) ? 'pointer' : 'default');
     }
@@ -749,8 +786,9 @@ export class FarmScene extends Phaser.Scene {
   private up(p: Phaser.Input.Pointer) {
     const g = this.gesture, k = this.carry;
     this.gesture = null; this.pinch = null; this.carry = null;
+    clearTimeout(this.holding);
     if (g?.mode === 'carry' && k && k.key !== 'ghost') {
-      const s = game.state!, at = s.spots[k.key] ?? (k.key.startsWith('plot:') ? s.beds[Number(k.key.slice(5))] : s.decor.find(d => `decor:${d.id}` === k.key));
+      const at = this.standing(game.state!, k.key);
       if (at && (at.x !== k.x || at.z !== k.z)) game.dispatch({ type: 'move', key: k.key, x: k.x, z: k.z });
       this.sync(); // springs back if it was refused
       return;
@@ -769,6 +807,7 @@ export class FarmScene extends Phaser.Scene {
     if (edit.tool === 'plot' && c) { if (game.dispatch({ type: 'plot', x: c.x, z: c.z }) && !plotsLeft(game.state!)) ui.edit(null); return; }
     if (edit.tool === 'decor' && c) { game.dispatch({ type: 'decorate', item: edit.item, x: c.x, z: c.z }); return; }
     if (edit.tool === 'path') return game.notice('Paths go on empty ground you own.');
+    if (edit.tool === 'move' && edit.key && !key) return ui.set({ edit: { tool: 'move' } });
     if (edit.tool === 'move' && key?.startsWith('scenery:')) return game.notice('Wild trees and rocks stay put. Use Remove to clear them.');
     if (edit.tool === 'remove') {
       if (key?.startsWith('scenery:') || key?.startsWith('decor:')) {
@@ -789,7 +828,8 @@ export class FarmScene extends Phaser.Scene {
     if (i >= 0) { play('tap'); return ui.open(s.plots[i] && !isRipe(s.plots[i], game.now()) ? { kind: 'plot', index: i } : { kind: 'tools', target: `plot:${i}` }); }
     const key = this.pick(p);
     if (key && s.spots[key]) return this.tapSite(key, s);
-    if (key?.startsWith('scenery:') || key?.startsWith('decor:')) this.popThing(key);
+    if (key?.startsWith('scenery:')) { this.popThing(key); play('tap'); return ui.open({ kind: 'wild', target: key }); }
+    if (key?.startsWith('decor:')) { this.popThing(key); game.notice(`Hold it to move ${canTurn(key, s.decor.find(d => `decor:${d.id}` === key)?.item) ? 'or rotate ' : ''}it.`); }
     if (Phaser.Geom.Rectangle.Contains(this.truck.img.getBounds(), w.x, w.y)) return this.tapSite('orders', s);
     ui.open(null);
     if (this.cityAt(p)) { play('tap'); game.notice('That is the city. Trading with other farmers is still being built.'); }

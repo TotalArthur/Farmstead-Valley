@@ -6,8 +6,10 @@ import { hint } from '@/client/guide';
 import { finger, pickUp } from '@/client/hand';
 import { prefs } from '@/client/prefs';
 import { play } from '@/client/sound';
+import { CLEARS } from '@/client/looks';
+import { SCENERY, WORLD } from '@/core/land';
 import { asset, clock, ui, useNow, type Box, type Hand, type Panel } from '@/client/ui';
-import { Coins, Icon } from './Bits';
+import { act, Coins, Icon } from './Bits';
 
 const still = () => prefs.get().calm;
 /** Runs every frame, for things that follow the farm as it moves. */
@@ -33,14 +35,9 @@ function Tool({ hand, name, note, off, onOff }: { hand: Omit<Hand, 'stuck'>; nam
   );
 }
 
-/** The tray that pops up beside whatever was tapped. What it offers is settled when it opens, so it holds still during a drag. */
-export function Tools({ s, target, held }: { s: GameState; target: string; held: boolean }) {
+/** Keeps a small menu beside something on the farm, and closes it with Escape. */
+function useBeside(target: string) {
   const box = useRef<HTMLDivElement>(null);
-  const [offer] = useState(() => {
-    const now = game.now(), pen = s.pens[target];
-    if (pen) return { basket: pen.some(f => animalReady(target, f, now)), feed: pen.includes(null) };
-    return isRipe(s.plots[Number(target.slice(5))], now) ? { scythe: true } : { seeds: true };
-  });
   useFrame(() => {
     const el = box.current, b = ui.find(target);
     if (!el || !b) return;
@@ -50,11 +47,35 @@ export function Tools({ s, target, held }: { s: GameState; target: string; held:
   });
   useEffect(() => {
     const el = box.current!, key = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.open(null); };
-    // The tray can go away mid-touch, so the farm would never hear that finger lift and would take the next tap for a pinch. Keep it from hearing it land.
+    // The menu can go away mid-touch, so the farm would never hear that finger lift and would take the next tap for a pinch. Keep it from hearing it land.
     const mine = (e: TouchEvent) => e.stopPropagation();
     addEventListener('keydown', key); el.addEventListener('touchstart', mine, { passive: true });
     return () => { removeEventListener('keydown', key); el.removeEventListener('touchstart', mine); };
   }, []);
+  return box;
+}
+
+/** What can be done with a wild tree, bush or rock. */
+export function Wild({ s, target }: { s: GameState; target: string }) {
+  const box = useBeside(target), n = Number(target.slice(8)), d = SCENERY[WORLD.scenery[n].s], short = s.coins < d.coins;
+  return (
+    <div className="tools wild" ref={box} role="dialog" aria-label={d.name}>
+      <p><b>{d.name}</b><span className="price"><Icon id="xp" size={22} />+{d.xp}</span></p>
+      <button className={`tool${short ? ' off' : ''}`} onClick={() => { play('tap'); if (short) game.notice(`You need ${d.coins - s.coins} more coins.`); else if (act({ type: 'clear', scenery: n })) ui.open(null); }}>
+        <Icon id={d.tool} size={58} /><b>{CLEARS[d.tool]}</b><Coins n={d.coins} short={short} />
+      </button>
+    </div>
+  );
+}
+
+/** The tray that pops up beside whatever was tapped. What it offers is settled when it opens, so it holds still during a drag. */
+export function Tools({ s, target, held }: { s: GameState; target: string; held: boolean }) {
+  const box = useBeside(target);
+  const [offer] = useState(() => {
+    const now = game.now(), pen = s.pens[target];
+    if (pen) return { basket: pen.some(f => animalReady(target, f, now)), feed: pen.includes(null) };
+    return isRipe(s.plots[Number(target.slice(5))], now) ? { scythe: true } : { seeds: true };
+  });
   const a = ANIMALS[target], feed = a ? s.inv[a.feed] ?? 0 : 0;
   return (
     <div className={held ? 'tools held' : 'tools'} ref={box} role="dialog" aria-label="Tools">

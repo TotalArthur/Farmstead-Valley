@@ -88,6 +88,7 @@ async function pack(name, cells, options) {
     frames[c.name] = { frame: { x: c.left, y: c.top, w: c.w, h: c.h }, ...c.extra };
   }
   const height = y + row + PAD;
+  if (height > 4096) throw new Error(`${name} is ${height} tall, too big for phones`);
   await sharp({ create: { width: WIDTH, height, channels: 4, background: '#0000' } }).composite(cells.map(({ input, left, top }) => ({ input, left, top }))).webp(options).toFile(`${out}${name}.webp`);
   await writeFile(`${out}${name}.json`, JSON.stringify({ frames, meta: { app: 'AWD Labs art pipeline', image: `${name}.webp`, size: { w: WIDTH, h: height }, scale: '1' } }));
   console.log(`${name} ${WIDTH}x${height}, ${cells.length} frames`);
@@ -105,7 +106,10 @@ for (const n of sprites) for (const kind of ['sprite', 'shadow']) {
   if (!b) continue;
   if (kind === 'shadow') for (let i = 0; i < raw.data.length; i += 4) raw.data[i] = raw.data[i + 1] = raw.data[i + 2] = 255; // tinted in game
   const input = await sharp(raw.data, { raw: raw.info }).extract(b).png().toBuffer();
-  if (kind === 'sprite') await writeFile(`${root}design/textures/${n}.png`, input); // one picture each, for design tools
+  if (kind === 'sprite' && !n.endsWith('_t')) await writeFile(`${root}design/textures/${n}.png`, input); // one picture each, for design tools
   cells.push({ name: kind === 'shadow' ? `${n}_shadow` : n, w: b.width, h: b.height, input, extra: { anchor: { x: +((size / 2 - b.left) / b.width).toFixed(4), y: +((size / 2 + 150 - b.top) / b.height).toFixed(4) } } });
 }
-await pack('sprites', cells, { quality: 92, alphaQuality: 95 });
+// Turned buildings have a sheet of their own, as phones can't load pictures taller than 4096.
+const turned = c => /_t(_shadow)?$/.test(c.name);
+await pack('sprites', cells.filter(c => !turned(c)), { quality: 92, alphaQuality: 95 });
+await pack('turned', cells.filter(turned), { quality: 92, alphaQuality: 95 });

@@ -8,7 +8,7 @@ import type { GameState } from './engine';
 export interface Cell { x: number; z: number }
 export const WORLD = world;
 export const DECOR = decor as Record<string, { name: string; coins: number }>;
-export const SCENERY = scenery as Record<string, { name: string; coins: number; xp: number }>;
+export const SCENERY = scenery as Record<string, { name: string; coins: number; xp: number; tool: 'spade' | 'axe' | 'pickaxe' }>;
 export const WIDTH = world.map[0].length;
 export const PARCELS = world.names.length;
 

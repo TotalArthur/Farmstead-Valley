@@ -1,12 +1,12 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { act, newGame, type GameState } from '@/core/engine';
-import { BALANCE, MAX_FARMHOUSE } from '@/core/config';
-import { WORLD } from '@/core/land';
-import { currentGoal } from '@/client/goals';
-import { look } from '@/client/looks';
+import { BALANCE, BUILDINGS, MAX_FARMHOUSE } from '@/core/config';
+import { DECOR, SCENERY, WORLD } from '@/core/land';
+import { canTurn, CLEARS, look } from '@/client/looks';
 import { readPrefs } from '@/client/prefs';
 import { status } from '@/client/status';
+import { farmhouseUnlocks, levelUnlocks } from '@/client/unlocks';
 import layout from '@/game/layout.json';
 
 const T0 = 1_800_000_000_000, fresh = () => newGame(T0, 7);
@@ -53,10 +53,25 @@ it('ignores damaged settings', () => {
   expect(readPrefs({ volume: 25, calm: true, extra: 1 }, start)).toEqual({ ...start, volume: 25, calm: true });
 });
 
-it('asks for new farmland once the Farmhouse allows it, and never of older farms', () => {
-  const s: GameState = { ...fresh(), farmhouse: 2, level: 2, stats: { harvest: 9, plant: 9, craft: 9, collect: 9, feed: 9, gather: 9, deliver: 9, land: 1 } };
-  expect(currentGoal(s)?.target).toBe('plots');
-  expect(currentGoal({ ...s, plots: Array(9).fill(null) })?.target).toBe('bakery');
+it('shows what every level brings, with a picture for each', () => {
+  for (let n = 1; n <= 20; n++) for (const u of levelUnlocks(n)) expect(icon(u.icon), `${u.name} at level ${n}`).toBe(true);
+  for (let n = 2; n <= MAX_FARMHOUSE; n++) for (const u of farmhouseUnlocks(n)) expect(icon(u.icon), `${u.name} at Farmhouse ${n}`).toBe(true);
+  expect(levelUnlocks(2).map(u => u.name)).toEqual(['Corn', 'Land permit', '2 gems']);
+  expect(farmhouseUnlocks(2).map(u => u.icon)).toContain('bakery');
+  expect(farmhouseUnlocks(MAX_FARMHOUSE + 1)).toEqual([]);
+});
+
+it('has a tool and a price for every wild thing', () => {
+  for (const d of Object.values(SCENERY)) { expect(icon(d.tool)).toBe(true); expect(CLEARS[d.tool]).toBeTruthy(); }
+  const s = fresh(), d = SCENERY[WORLD.scenery[0].s];
+  expect(status(s, 'scenery:0', T0)).toEqual({ title: d.name, note: `${CLEARS[d.tool]} for ${d.coins} coins` });
+  expect(status({ ...s, cleared: [0] }, 'scenery:0', T0)).toBeNull();
+});
+
+it('has a second picture for everything that can be turned, on a sheet phones can load', () => {
+  const sheet = JSON.parse(readFileSync(new URL('../public/assets/turned.json', import.meta.url), 'utf8')), frames = Object.keys(sheet.frames);
+  for (const id of [...Object.keys(BUILDINGS), 'board', ...['farmhouse', 'silo', 'barn'].flatMap(b => [look(b, 1), look(b, 10)]), 'henBack', 'cowBack', 'pigBack', ...Object.keys(DECOR).filter(d => canTurn('decor:1', d))]) expect(frames, id).toContain(`${id}_t`);
+  expect(sheet.meta.size.h).toBeLessThanOrEqual(4096);
 });
 
 it('keeps the city clear of the farm island, with room to grow north, east and south', () => {

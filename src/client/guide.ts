@@ -5,7 +5,7 @@ import { clock, type Hand, type Panel } from './ui';
 
 /** What the guide says, and where it points. `at` is a thing on the farm, or a page selector starting with a dot. `drag` shows a hand going from a tool to the farm. */
 export interface Hint { text: string; at?: string; drag?: { from: string; to: string } }
-export const guideGoal = (s: GameState) => { const i = GOALS.findIndex(g => !g.done(s)); return i >= 0 && i < 8 ? i : null; };
+export const guideGoal = (s: GameState) => { const i = GOALS.findIndex(g => !g.done(s)); return i >= 0 ? i : null; };
 
 /** The first few minutes, one small step at a time. Points at the very next thing to touch. */
 export function hint(s: GameState, now: number, panel: Panel | null, hand: Hand | null): Hint | null {

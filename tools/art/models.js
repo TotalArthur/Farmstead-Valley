@@ -136,17 +136,18 @@ function farmhouse(level) {
   const k = [base(w + 0.25, d + 0.25), group([walls(w, d, h, rise, wall), gable(w, d * 1.06, rise, roof, { y: h, n: 4 })], { p: [0, 0.1, 0] })];
   const pane = () => [...win(), ...(big ? flowerBox() : [])];
   k.push(face(door(C.teal, 0.52, 0.34), 'z', 0, 0.1, O), face(pane(), 'z', -sideX, 0.36, O), face(pane(), 'z', sideX, 0.36, O), face(win(0.3, 0.26), 'x', 0, 0.34, X));
-  if (big) k.push(face(win(0.2, 0.2, C.yellow), 'x', 0, 0.94, X + 0.02));
+  const wing = level >= 6;
+  if (big) k.push(wing ? face(win(0.15, 0.14, C.yellow), 'x', 0.09, h + 0.27, X + 0.02) : face(win(0.2, 0.2, C.yellow), 'x', 0, 0.94, X + 0.02)); // sits above the wing's roof
   if (level === 3) k.push(box(0.6, 0.07, 0.3, C.woodDark, { p: [0, 0.02, O + 0.14] }), box(0.62, 0.05, 0.26, roof[0], { p: [0, 0.76, O + 0.12], r: [0.35, 0, 0] })); // just a step and a lid over the door
   else k.push(...[-0.46, 0.46].map(x => bar([x, 0.05, O + 0.44], [x, 0.76, O + 0.44], 0.042, level >= 8 ? C.white : C.post)), box(1.12, 0.08, 0.52, C.woodDark, { p: [0, 0.02, O + 0.25] }), ...[0, 1, 2].map(i => box(1.2, 0.05, 0.23, roof[i % 2], { p: [0, 0.88 - i * 0.055, O + 0.08 + i * 0.175], r: [0.3, 0, 0] })), box(0.6, 0.06, 0.2, C.wood2, { p: [0, 0, O + 0.62] }));
   k.push(chimney(-w * 0.28, -0.25, h + 0.35, 0.62));
-  if (level >= 6) { // side wing
-    const g = [base(0.95, 1.0), group([walls(0.8, 0.85, 0.52, 0.42, wall), gable(0.8, 0.9, 0.42, roof, { y: 0.52, n: 3, over: 0.1 })], { p: [0, 0.1, 0] }), face(win(0.26, 0.22), 'x', 0, 0.28, 0.44), face(win(0.26, 0.22), 'z', 0, 0.28, 0.46)];
-    k.push(group(g, { p: [w / 2 + 0.42, 0, -0.05] }));
+  if (wing) { // lower than the house, so the window above it can be seen
+    const g = [base(0.95, 1.0), group([walls(0.8, 0.85, 0.46, 0.32, wall), gable(0.8, 0.9, 0.32, roof, { y: 0.46, n: 3, over: 0.1 })], { p: [0, 0.1, 0] }), face(win(0.26, 0.2), 'x', 0, 0.24, 0.44), face(win(0.26, 0.2), 'z', 0, 0.24, 0.46)];
+    k.push(group(g, { p: [w / 2 + 0.42, 0, 0.06] }));
   }
   if (level >= 7) for (const x of level >= 8 ? [0.45, -0.12] : [0.42]) k.push(group([walls(0.36, 0.3, 0.2, 0.18, wall), gable(0.36, 0.32, 0.18, roof, { y: 0.2, n: 2, over: 0.05, thick: 0.04 }), face(win(0.16, 0.16, C.yellow), 'x', 0, 0.04, 0.19)], { p: [x, h + 0.32, 0.42], r: [0, -PI / 2, 0] })); // attic rooms
   if (level >= 5) { // flowers under the gable window, which move out front once the wing is there
-    const [x, z, turn] = level >= 6 ? [w / 2 + 0.44, 0.62, 0] : [w / 2 + 0.24, 0, PI / 2];
+    const [x, z, turn] = level >= 6 ? [w / 2 + 0.44, 0.7, 0] : [w / 2 + 0.24, 0, PI / 2];
     k.push(group([box(0.8, 0.1, 0.2, C.woodDark), box(0.74, 0.03, 0.15, C.soil, { p: [0, 0.085, 0] }), ...[0, 1, 2, 3, 4].map(i => [ball(0.09, C.leaf3, { p: [-0.3 + i * 0.15, 0.14, 0] }), ball(0.06, [C.magenta, C.yellow, C.white, C.pink][i % 4], { d: 0, p: [-0.3 + i * 0.15, 0.23, 0.03] })])], { p: [x, 0, z], r: [0, turn, 0] }));
   }
   if (level >= 9) { // tower, which gets its flag at the very end
@@ -264,8 +265,22 @@ const loaf = (crust, top, crumb) => {
 /** A stalk of plump grains in pairs, with a grain and whiskers at the tip. */
 const wheatEar = () => group([bar([0, 0, 0], [0, 0.62, 0], 0.017, C.gold), ...[0, 1, 2, 3].flatMap(i => [-1, 1].map(s => ball(0.066, (i + (s > 0)) % 2 ? C.yellow : C.gold, { d: 1, paint: 0, s: [0.68, 1.35, 0.8], p: [s * 0.055, 0.5 + i * 0.105, 0.01], r: [0, 0, -s * 0.5] }))),
   ball(0.062, C.yellow, { paint: 0, s: [0.7, 1.45, 0.8], p: [0, 0.95, 0] }), ...[-0.22, 0, 0.22].map(a => bar([0, 0.94, 0], [Math.sin(a) * 0.28, 1.2, 0], 0.009, C.gold, { r1: 0.002 }))]);
-const cornCob = () => group([lathe([[0, 0], [0.12, 0.05], [0.165, 0.22], [0.16, 0.48], [0.11, 0.7], [0, 0.82]], C.gold, { n: 12 }), ...Array.from({ length: 9 }, (_, j) => { const y = 0.1 + j * 0.078, r = [0.14, 0.158, 0.166, 0.168, 0.166, 0.158, 0.142, 0.118, 0.085][j]; return ring(10, i => ball(0.047, (i * 3 + j) % 7 ? C.yellow : C.gold, { d: 1, paint: 0, s: [0.7, 0.86, 1.05], p: [r, y, 0] }), (j % 2) * 0.31); }),
-  ...[[0.1, 0.66], [3.0, 0.62], [1.6, 0.7], [4.2, 0.34], [5.3, 0.3]].map(([a, l], i) => group([leaf(l, l * 0.5, i % 2 ? C.leaf : C.leaf3, { rise: 0.55, drop: -0.25, seg: 4 })], { r: [0, a, 0] })), cyl(0.05, 0.07, 0.12, C.leaf3, { p: [0, -0.1, 0], n: 7 })]);
+/** One husk leaf: wraps the cob at the bottom, then peels away to a point. */
+const husk = (len, wrap, peel, color) => {
+  const N = 9, M = 4, at = (i, j) => { const t = i / N, e = (j / M) * 2 - 1, r = 0.07 + 0.145 * Math.sin(Math.min(1, t * 6) * PI / 2) + peel * Math.max(0, t - 0.4) ** 1.5, a = e * wrap * (1 - t ** 2.2); return [Math.cos(a) * r, len * (t - 0.16 * peel * t ** 3), Math.sin(a) * r * (1 + t * 0.2)]; };
+  const v = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; v.push(...a, ...b, ...c, ...a, ...c, ...d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  return mesh(g, color, { paint: 0.02 });
+};
+/** Straight rows of kernels that close to a point, held in peeled husk. */
+const cornCob = () => {
+  const H = 1.04, r = t => 0.17 * (t < 0.5 ? 0.92 + 0.16 * t : Math.sqrt(Math.max(0, 1 - ((t - 0.5) / 0.52) ** 2.6))), rows = 15, round = 12;
+  return group([lathe([0.1, 0.15, 0.3, 0.5, 0.7, 0.85, 0.95, 1].map(t => [Math.max(0, r(t) - 0.012), t * H]), C.gold, { n: 12, paint: 0 }),
+    ...Array.from({ length: rows }, (_, j) => { const t = 0.12 + (j / (rows - 1)) * 0.85, R = r(t), k = Math.max(0.42, R / 0.17); return ring(round, i => ball(0.047, i % 4 === 1 ? C.gold : C.yellow, { d: 1, paint: 0, s: [0.62, 0.82, 0.98 * k], p: [R, t * H, 0] })); }),
+    ball(0.045, C.yellow, { d: 1, paint: 0, p: [0, H * 0.99, 0] }),
+    ...[[0.15, 0.86, 1.05, 0.95, C.leaf3], [-1.75, 0.9, 1.05, 0.95, C.leaf], [1.7, 0.95, 1.0, 0.6, C.leaf2], [3.0, 0.9, 1.0, 0.6, C.leaf], [-0.75, 0.5, 1.0, 0.4, C.leaf3]].map(([a, l, w, q, c]) => group([husk(l, w, q, c)], { r: [0, a, 0] })), cyl(0.05, 0.075, 0.16, C.leaf3, { p: [0, -0.13, 0], n: 8 })]);
+};
 const bigPine = () => group([lathe([[0, 0], [0.2, 0.02], [0.27, 0.16], [0.28, 0.34], [0.23, 0.52], [0, 0.6]], C.gold, { n: 12 }), ...[0.08, 0.18, 0.28, 0.38, 0.48].map((y, j) => ring(9, i => ball(0.052, (i + j) % 3 ? C.yellow : C.orange, { d: 0, paint: 0, s: [0.6, 1, 1], p: [[0.235, 0.268, 0.276, 0.262, 0.232][j], y, 0] }), (j % 2) * 0.35)),
   ...ring(6, i => leaf(0.36, 0.13, i % 2 ? C.leaf : C.leaf2, { rise: 0.5, drop: 0.1, seg: 3, p: [0, 0.56, 0] })), ...ring(4, i => leaf(0.34, 0.15, i % 2 ? C.leaf3 : C.leaf, { rise: 0.95, drop: -0.35, seg: 3, p: [0, 0.6, 0] }), 0.4)]);
 const cake = (body, icing, bits) => group([cyl(0.38, 0.38, 0.05, C.white, { n: 12 }), cyl(0.3, 0.3, 0.13, body, { n: 11, p: [0, 0.05, 0] }), cyl(0.31, 0.31, 0.04, icing, { n: 11, p: [0, 0.17, 0] }), cyl(0.3, 0.29, 0.12, body, { n: 11, p: [0, 0.21, 0] }), cyl(0.32, 0.29, 0.07, icing, { n: 11, p: [0, 0.32, 0] }), group(bits, { p: [0, 0.39, 0] })]);
@@ -287,7 +302,7 @@ const icons = {
   cream: () => group([lathe([[0, 0], [0.18, 0], [0.26, 0.24], [0.22, 0.25]], C.blue, { n: 9 }), ball(0.2, C.white, { s: [1, 0.6, 1], p: [0, 0.27, 0] }), ball(0.13, C.white, { s: [1, 0.7, 1], p: [0, 0.38, 0] }), cyl(0.06, 0, 0.12, C.white, { p: [0, 0.44, 0], n: 6 })]), butter: () => group([box(0.6, 0.05, 0.42, C.blue), box(0.42, 0.2, 0.26, C.yellow, { p: [-0.03, 0.05, 0] }), box(0.05, 0.19, 0.26, C.gold, { p: [0.24, 0.05, 0], r: [0, 0, -0.4] })]),
   cheese: () => group([mesh(hull([[-0.32, 0, 0.2], [-0.32, 0.26, 0.2], [0.32, 0, 0.26], [0.32, 0.26, 0.26], [0.18, 0, -0.34], [0.18, 0.26, -0.34]]), C.yellow), ...[[0, 0.15, 0.235, 0.05], [0.2, 0.08, 0.25, 0.035], [-0.18, 0.08, 0.215, 0.035]].map(([x, y, z, r]) => ball(r, C.gold, { p: [x, y, z], s: [1, 1, 0.3] })), ball(0.05, C.gold, { p: [0.12, 0.26, 0], s: [1, 0.3, 1] })]),
   coin: () => group([cyl(0.36, 0.36, 0.1, C.gold, { n: 14 }), cyl(0.28, 0.28, 0.025, C.yellow, { n: 14, p: [0, 0.095, 0] }), group([F.wheatHead(1.1)], { p: [0, 0.13, 0.15], r: [-PI / 2, 0, 0] })], { r: [PI / 2 - 0.35, 0, -0.5], p: [0, 0.4, 0] }),
-  gem: () => group([ring(6, i => mesh(hull([[0.37, 0.4, -0.005], [0.19, 0.575, 0], [0.095, 0.575, 0.165], [0.185, 0.4, 0.32], [0.2, 0.42, 0.1]]), i % 2 ? C.pinkDark : C.pink, { paint: 0 })), cyl(0.19, 0.17, 0.03, C.white, { n: 6, p: [0, 0.56, 0], r: [0, PI / 6, 0], paint: 0 }), mesh(hull([...Array.from({ length: 6 }, (_, i) => [Math.cos(i * PI / 3) * 0.34, 0.36, Math.sin(i * PI / 3) * 0.34]), ...Array.from({ length: 6 }, (_, i) => [Math.cos(i * PI / 3 + 0.5) * 0.2, 0.52, Math.sin(i * PI / 3 + 0.5) * 0.2]), [0, 0, 0]]), C.magenta, { paint: 0 })]),
+  gem: () => mesh(hull([...Array.from({ length: 6 }, (_, i) => [Math.cos(i * PI / 3) * 0.34, 0.36, Math.sin(i * PI / 3) * 0.34]), ...Array.from({ length: 6 }, (_, i) => [Math.cos(i * PI / 3 + 0.5) * 0.2, 0.52, Math.sin(i * PI / 3 + 0.5) * 0.2]), [0, 0, 0]]), C.magenta, { paint: 0 }),
   xp: () => star(0.4, C.yellow), builder: () => group([group([bar([0, 0, 0], [0, 0.62, 0], 0.045, C.wood2, { n: 7 }), box(0.42, 0.2, 0.2, C.metal, { p: [0.03, 0.55, 0], c: 0.04 }), box(0.06, 0.22, 0.22, C.plum, { p: [0.0, 0.54, 0] })], { r: [0, 0.5, -0.5] })]),
   build: () => group([group([walls(0.6, 0.5, 0.3, 0.26, C.cream), gable(0.6, 0.53, 0.26, [C.red, C.terra], { y: 0.3, n: 3, over: 0.08, thick: 0.05 })]), box(0.16, 0.24, 0.05, C.teal, { p: [0, 0, 0.26] })]),
   barnIcon: () => buildings.barn4(), siloIcon: () => buildings.silo4(), ...Object.fromEntries([...Object.keys(buildings).filter(b => /^(farmhouse|barn|silo)/.test(b)), 'feedMill', 'bakery', 'sugarMill', 'dairy'].map(b => [b, () => buildings[b]()])), hen: () => animals.hen(), cow: () => animals.cow(), pig: () => animals.pig(), orders: () => group([truck(), cargo()], { r: [0, 0.5, 0] }),
@@ -313,6 +328,8 @@ const PLACED = {
   scarecrow: () => group([bar([0, 0, 0], [0, 1.0, 0], 0.035, C.post), bar([-0.36, 0.68, 0], [0.36, 0.68, 0], 0.03, C.post), box(0.34, 0.36, 0.2, C.blue, { p: [0, 0.4, 0], top: 0.85 }), ...[-1, 1].map(s => [box(0.2, 0.13, 0.15, C.blue, { p: [s * 0.25, 0.62, 0] }), ball(0.07, C.straw, { d: 0, p: [s * 0.38, 0.68, 0] })]), box(0.12, 0.12, 0.03, C.yellow, { p: [0.06, 0.46, 0.1] }), ball(0.16, C.straw, { p: [0, 0.94, 0] }), cyl(0.27, 0.25, 0.035, C.terra, { n: 9, p: [0, 1.03, 0] }), cyl(0.15, 0.09, 0.17, C.terra, { n: 8, p: [0, 1.06, 0] }), ...[-0.05, 0.05].map(z => ball(0.022, C.dark, { d: 0, p: [0.145, 0.95, z] })), ...ring(6, () => leaf(0.14, 0.05, C.straw, { seg: 2, drop: 0.8, p: [0.1, 0.4, 0] }))], { r: [0, -0.6, 0] }),
   well: () => group([cyl(0.36, 0.34, 0.32, C.rock, { n: 10, paint: 0.1, scale: 9 }), cyl(0.38, 0.38, 0.06, C.rock2, { n: 10, p: [0, 0.32, 0] }), cyl(0.27, 0.27, 0.02, C.blue, { n: 10, p: [0, 0.37, 0] }), ...[-0.32, 0.32].map(x => bar([x, 0.3, 0], [x, 0.95, 0], 0.035, C.post)), bar([-0.36, 0.72, 0], [0.36, 0.72, 0], 0.03, C.woodDark), box(0.13, 0.13, 0.13, C.wood2, { p: [0.02, 0.48, 0], top: 1.15 }), gable(0.62, 0.5, 0.24, [C.red, C.terra], { y: 0.92, n: 2, over: 0.08, thick: 0.05 })]),
 };
+/** The same building facing the other way. Swapping x and z keeps the door and windows in view and leaves the light alone. */
+const flip = f => () => { const o = group([f()], { r: [0, PI / 2, 0] }); return group([o], { s: [1, 1, -1] }); };
 const facing = (f, turn) => () => group([f()], { r: [0, turn, 0] });
 const laden = () => group([truck(), cargo()]);
 export const PATHS = {
@@ -324,6 +341,7 @@ export const PATHS = {
 // ---------- fitting things to the grid ----------
 /** Squares along each side that a sprite may cover, or 0 if it isn't tied to the grid. */
 export const squares = name => {
+  if (name.endsWith('_t')) return squares(name.slice(0, -2));
   const id = name.replace(/(\d+|Back|Front)$/, '');
   if (name === 'site3') return 3;
   if (/^(path|steps|truck|laden)_/.test(name) || ['boat', 'cloud1', 'cloud2', 'hen', 'cow', 'pig', 'board', 'lot'].includes(name)) return 0;
@@ -345,7 +363,7 @@ export function footprint(o) {
 const GROW = { silo3: 1.2, silo4: 1.3, silo5: 1.36 }; // these looked lost on their plots
 /** Centre a model on its squares and shrink it if it would spill over the edge. */
 const fit = (name, make) => () => {
-  const o = make(), [x0, z0, x1, z1] = footprint(o), s = Math.min(GROW[name] ?? 1, (squares(name) - 0.08) / Math.max(x1 - x0, z1 - z0));
+  const o = make(), [x0, z0, x1, z1] = footprint(o), s = Math.min(GROW[name.replace('_t', '')] ?? 1, (squares(name) - 0.08) / Math.max(x1 - x0, z1 - z0));
   return group([o], { s, p: [(-s * (x0 + x1)) / 2, 0, (-s * (z0 + z1)) / 2] });
 };
 
@@ -367,6 +385,8 @@ Object.assign(raw, {
   cloud1: () => cloud([[0, 0, 0, 0.95], [0.95, 0, -0.75, 0.72], [-0.85, 0, 0.85, 0.78], [1.55, 0, -1.4, 0.45], [-1.5, 0, 1.4, 0.48], [0.6, 0, 0.55, 0.62]]),
   cloud2: () => cloud([[0.3, 0, -0.3, 0.8], [-0.6, 0, 0.5, 0.68], [1.0, 0, -0.95, 0.46], [-1.2, 0, 1.1, 0.4]]),
 });
+// Everything that can be turned round gets a second picture, name_t. The front fence of a pen is the same either way.
+for (const k of [...Object.keys(buildings).filter(b => b !== 'site' && b !== 'lot'), 'henBack', 'cowBack', 'pigBack', 'bench', 'flowers', 'scarecrow', 'well', 'crates']) raw[`${k}_t`] = flip(raw[k]);
 /** Up in the air, so they throw no shadow on the ground. */
 export const AIRBORNE = ['cloud1', 'cloud2'];
 export const SPRITES = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, squares(k) ? fit(k, f) : f]));
@@ -376,10 +396,13 @@ const scythe = () => group([group([bar([0, 0, 0], [0.05, 1.05, 0], 0.035, C.wood
   ...[0, 1, 2, 3, 4].map(i => {
     const edge = (t, r, z) => { const a = -0.1 + t * 0.34; return [0.05 + Math.sin(a) * r, 0.42 + Math.cos(a) * r, z]; }, w = t => 0.17 * (1 - t / 5.3);
     return mesh(hull([i, i + 1].flatMap(t => [edge(t, 0.62, 0.022), edge(t, 0.62, -0.022), edge(t, 0.62 - w(t), 0.008), edge(t, 0.62 - w(t), -0.008)])), C.metal, { paint: 0 }); })], { r: [0, 0, 0.25] })], { r: [0, PI / 4, 0] });
+const pickaxe = () => group([group([bar([0, 0, 0], [0, 0.92, 0], 0.042, C.wood2, { n: 7 }), ...[-1, 1].flatMap(s => [[0, 0.05, 0.2, 0.86], [0.2, 0.045, 0.36, 0.78], [0.36, 0.035, 0.5, 0.64]].map(([x, w, x1, y1], i) => { const y = [0.88, 0.86, 0.78][i], w1 = [0.045, 0.035, 0.006][i]; return mesh(hull([[s * x, y + 0.06 - i * 0.012, w], [s * x, y - 0.06 + i * 0.012, w], [s * x, y + 0.06 - i * 0.012, -w], [s * x, y - 0.06 + i * 0.012, -w], [s * x1, y1 + w1, w1], [s * x1, y1 - w1, w1], [s * x1, y1 + w1, -w1], [s * x1, y1 - w1, -w1]]), C.metal, { paint: 0 }); })), box(0.13, 0.17, 0.13, C.teal, { p: [0, 0.8, 0] })], { r: [0, 0, -0.35] })], { r: [0, PI / 4, 0] });
+/** A clipboard with a job ticked off. */
+const tasks = () => group([group([box(0.72, 0.94, 0.07, C.wood2, { c: 0.03 }), box(0.58, 0.74, 0.03, C.white, { p: [0, 0.07, 0.04], c: 0.01, paint: 0 }), box(0.3, 0.11, 0.09, C.magenta, { p: [0, 0.83, 0.04], c: 0.025 }), ...[0.6, 0.38, 0.16].flatMap((y, i) => [box(0.12, 0.12, 0.02, i ? C.cream : C.leaf3, { p: [-0.18, y, 0.055], c: 0.005, paint: 0 }), box(i === 2 ? 0.2 : 0.3, 0.05, 0.02, C.brown, { p: [i === 2 ? 0.03 : 0.08, y + 0.035, 0.055], c: 0.005, paint: 0 })])], { r: [-0.12, 0, -0.06] })], { r: [0, PI / 4, 0] });
 const basket = () => group([lathe([[0, 0], [0.3, 0], [0.42, 0.32], [0.37, 0.32], [0.27, 0.06], [0, 0.06]], C.wood2, { n: 12 }), ...[0.1, 0.2].map(y => lathe([[0.31 + y * 0.35, y], [0.34 + y * 0.35, y + 0.025], [0.31 + y * 0.35, y + 0.05]], C.woodDark, { n: 12 })), lathe([[0.4, 0.29], [0.45, 0.32], [0.4, 0.36], [0.36, 0.32]], C.wood3, { n: 12 }),
   ...Array.from({ length: 8 }, (_, i) => { const at = k => { const a = (k / 8) * PI; return [Math.cos(a) * 0.4, 0.33 + Math.sin(a) * 0.42, 0]; }; return bar(at(i), at(i + 1), 0.03, C.woodDark, { n: 6 }); }), ball(0.3, C.straw, { s: [1, 0.3, 1], p: [0, 0.24, 0] })], { r: [0, 0.6, 0] });
 const deed = () => group([mesh(hull([[-0.5, 0, -0.5], [0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5], [-0.46, 0.2, -0.46], [0.46, 0.2, -0.46], [-0.46, 0.2, 0.46], [0.46, 0.2, 0.46]]), C.sand), box(0.8, 0.05, 0.8, C.grass, { p: [0, 0.19, 0] }), bar([0, 0.2, 0], [0, 0.95, 0], 0.03, C.post), box(0.36, 0.24, 0.03, C.magenta, { p: [0.19, 0.68, 0] })]);
-Object.assign(icons, { move: () => group([group([buildings.barn4()], { s: 0.5, p: [0, 0.16, 0] }), box(1.0, 0.08, 1.0, C.leaf3)]), plank: () => boards('z'), stone: flags, plot: () => group([bed(), ...[-0.24, 0, 0.24].flatMap(x => [-0.24, 0, 0.24].map(z => group([sprout(0.8)], { p: [x, Y, z] })))]), spade, axe, scythe, basket, land: deed, flowers: PLACED.flowers });
+Object.assign(icons, { move: () => group([group([buildings.barn4()], { s: 0.5, p: [0, 0.16, 0] }), box(1.0, 0.08, 1.0, C.leaf3)]), plank: () => boards('z'), stone: flags, plot: () => group([bed(), ...[-0.24, 0, 0.24].flatMap(x => [-0.24, 0, 0.24].map(z => group([sprout(0.8)], { p: [x, Y, z] })))]), spade, axe, pickaxe, tasks, scythe, basket, land: deed, flowers: PLACED.flowers });
 for (const k of ['potSprout', 'bush1', 'bush2', 'bench', 'crates', 'lamp', 'potPineapple', 'potMango', 'palm1', 'palm2', 'palm3', 'tree1', 'tree2', 'scarecrow', 'well', 'rock1', 'rock2']) icons[k] = () => SPRITES[k]();
 export const ICONS = icons;
 export { barrelGeo, base, chimney, crate, door, F, face, gable, lamp, plank, rock, walls, win };

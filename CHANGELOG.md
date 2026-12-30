@@ -11,19 +11,29 @@ Newest first. The version at the top matches `package.json` and what players see
 - You dig new farmland yourself. Upgrade the Farmhouse, then open Build, then Land, and put plots wherever you like. The first three are free, then they cost a few coins. Plots you already have are safe
 - Build is sorted into Farm, Land, Goods, Animals and Decor
 - Rest the mouse on crops, buildings, pens or storage to see how they are getting on
+- The to-do message has gone. Tap Tasks to see what you are working on, how far along you are and what you get for it, then collect your reward
+- Tap your level star to see your exact XP, what the next level brings and what comes after that
+- XP from crops, animals and buildings now pops up as you collect it
+- The Farmhouse shows what the next level brings as pictures
+- Hold down on a building or decoration to pick it up. Drag to move it, or press Rotate to turn it round
+- Tap a tree, bush or rock on your land to chop it down, dig it up or break it up. It costs a few coins
 - Settings has tabs, with volume, full screen, land borders, less movement and battery saver
-- Better pictures for wheat, corn, carrots, pineapples, eggs, truffles, bread, corn bread, sugar and gems
+- Better pictures for wheat, corn, carrots, pineapples, eggs, truffles, bread, corn bread and sugar
 - The Privacy Policy now says that your settings stay on your own device
 
 ### Behind the scenes
-- New `plot` action. The Farmhouse sets how many plots a farm can have and no longer adds them for free. Prices are `farmland` in `balance.json`. The shape of a save has not changed
+- New `plot` action. The Farmhouse sets how many plots a farm can have and no longer adds them for free. Prices are `farmland` in `balance.json`
 - The city is placed in `src/game/layout.json`, not `world.json`, so saves are not touched. It sits far enough west for the island to grow north, east and south without moving it
+- Saves are now version 3, with `turned` and `tasks`. Older saves are brought up to date by `upgrade`. Tasks a farm had already done count as collected, so nobody gets a pile of rewards at once
+- Tasks and rewards are in `src/core/data/tasks.json` and the server hands them out. New actions `turn` and `reward`
+- Turned buildings have a sheet of their own, `turned.webp`. The art build stops if a sheet is too tall for phones
 - Settings live in `src/client/prefs.ts`, building looks in `src/client/looks.ts` and the hover words in `src/client/status.ts`
 
 ### Known gaps
 - The city is only for looking at. Trading is not built yet
 - The bridge doesn't change as you progress yet
 - Phones have no hover, so tap things there instead
+- Buildings face two ways, not four, so doors and windows always show
 
 ## 0.0.6 (2026-12-30)
 

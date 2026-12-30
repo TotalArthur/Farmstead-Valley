@@ -40,7 +40,7 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 - Every panel fits the screen and scrolls inside, with its title and X always in view. Long reads fill the whole screen, with lines no wider than 720px.
 - Corners are generous: `round-m` on buttons, `round-l` on rows and cells, `round-panel` on panels.
 - Anything tappable is at least `tap` in both directions.
-- One main action sits bottom right, within thumb reach. Counters sit top right and the level star top left.
+- One main action sits bottom right, within thumb reach. Counters sit top right and the level star top left, with Tasks under it. Tapping the star opens the exact XP.
 - Motion is quick and springy, around 0.2 seconds, and stops when the device or the Less movement setting asks for it.
 
 ## Drawing the world
@@ -53,7 +53,8 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 - Mix `art-wood`, `art-wood2` and `art-wood3` plank by plank, and nudge each plank slightly out of line.
 - Grass is a soft checker of `art-grass` and `art-grassDark` with an `art-grassRim` edge. Land ends in a chunky sand cliff with a thin `foam` ring.
 - The farmhouse and pens cover 3 by 3 squares, other buildings 2 by 2, and plots, trees and decorations 1 by 1. Nothing may spill past its squares at ground level.
-- The Farmhouse has ten looks and the silo and barn five. The first is a ruin: bare rafters, gaps in the boards, weeds. Each one adds something you can point at, such as a porch, a wing or a tower.
+- The Farmhouse has ten looks and the silo and barn five. The first is a ruin: bare rafters, gaps in the boards, weeds. Each one adds something you can point at, such as a porch, a wing or a tower. Keep every window clear of the roofs in front of it.
+- Every building has a second picture facing the other way, made by swapping its two sides so the door, windows and light stay right.
 - Unclaimed land has a thin `cream` outline, brighter if it can be claimed now. The piece being looked at is filled with `fits` and edged in `gold`.
 - The city over the bridge is narrow town houses in mixed `art-` colours with striped awnings. Chunky `art-white` clouds hide its far side. Keep it west of the bridge, so the farm island can grow the other three ways.
 - Unclaimed land sits under `haze` at half strength, and its trees are tinted `far`.
@@ -63,6 +64,8 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 - Icons are the same models as the world, turned to face the light. Don't mix in line icons or emoji.
 - Icons are 152px art with 4px of room, used between 22px and 72px.
 - Food has to be known at a glance at 32px: show the cut slice, the kernels or the crumb, and use rounder shapes than buildings do.
+- Show new things as a picture with its name under it, never as a list of words.
+- Gems are one solid `art-magenta` stone. No pale tips or sparkles.
 - An icon always sits beside a word or a number unless it is a counter.
 
 ## Logo

@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import {
-  ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, plotCost, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft,
+  ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, plotCost, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft, xpToNext,
 } from '@/core/config';
 import { animalCap, animalReady, builders, has, jobDone, plotsLeft, quote, stored, type GameState } from '@/core/engine';
 import { canClaim, findSpot, landCost, onOwnLand, permits, sizeOf, WORLD } from '@/core/land';
+import { ongoing, taskDone, taskProgress } from '@/core/tasks';
 import { game } from '@/client/game';
 import { look } from '@/client/looks';
 import { play } from '@/client/sound';
 import { asset, clock, ui, useNow, type BuildTab, type Panel } from '@/client/ui';
-import { act, Bar, Button, Coins, Gems, Icon, Needs, Rush, Sheet, Tabs } from './Bits';
+import { farmhouseUnlocks, levelUnlocks } from '@/client/unlocks';
+import { act, Bar, Button, Coins, Gems, Icon, Needs, Reward, Rush, Sheet, Tabs, Unlocks } from './Bits';
 import { Settings } from './Settings';
 
 type P = { s: GameState };
@@ -74,21 +76,15 @@ function BuildingPanel({ s, id }: P & { id: string }) {
 function Farmhouse({ s }: P) {
   const now = useNow(), q = quote(s, 'farmhouse'), w = s.works.find(x => x.target === 'farmhouse');
   const next = FARMHOUSE[s.farmhouse], lv = s.farmhouse + 1;
-  const unlocks = next ? [
-    ...Object.values(BUILDINGS).filter(b => b.farmhouse === lv).map(b => b.name), ...Object.values(ANIMALS).filter(a => a.farmhouse === lv).map(a => a.pen),
-    `${next.plots - FARMHOUSE[s.farmhouse - 1].plots} more plots to dig`, next.builders > builders(s) && 'another builder',
-    ...Object.values(ANIMALS).filter(a => a.farmhouse < lv && a.caps[lv - 1] > a.caps[lv - 2]).map(a => `room for ${a.caps[lv - 1]} ${a.name.toLowerCase()}s`),
-    `silo and barn up to level ${lv * BALANCE.storage.maxPerFarmhouse}`,
-  ].filter(Boolean) as string[] : [];
   return (
     <Sheet title="Farmhouse">
       <div className="hero"><FarmhouseArt level={s.farmhouse} />{next && <><span aria-hidden="true" className="to" /><FarmhouseArt level={lv} /></>}</div>
       {next ? <>
         <p className="levels">Level {s.farmhouse} <span aria-hidden="true" className="to" /> Level {lv}</p>
-        <p className="center"><b>Unlocks:</b> {names(unlocks)}.</p>
         {w ? <div className="row"><Bar left={timeLeft(w.startAt, w.seconds, now)} total={w.seconds * 1000} /><Rush ms={timeLeft(w.startAt, w.seconds, now)} kind="works" id="farmhouse" /></div>
           : <><Button name="upgrade" disabled={!!q.blocked || s.coins < q.coins} onClick={() => act({ type: 'build', target: 'farmhouse' })}>Upgrade <Coins n={q.coins} /></Button>
             <p className="center muted">{q.blocked ?? (s.coins < q.coins ? `You need ${(q.coins - s.coins).toLocaleString('en-GB')} more coins.` : `Takes ${clock(q.seconds * 1000)} and one builder.`)}</p></>}
+        <h3>What level {lv} brings</h3><Unlocks list={farmhouseUnlocks(lv)} />
       </> : <p className="center">Level {s.farmhouse}. This is as grand as it gets.</p>}
     </Sheet>
   );
@@ -224,13 +220,49 @@ function Plot({ s, index }: P & { index: number }) {
 }
 
 function LevelUp({ s, level }: P & { level: number }) {
-  const news = [...Object.keys(CROPS).filter(c => CROPS[c].level === level), ...Object.keys(RECIPES).filter(r => RECIPES[r].level === level)];
+  const news = levelUnlocks(level).filter(u => u.icon !== 'gem' && u.icon !== 'land'); // those two have a line of their own
   return (
     <Sheet title={`Level ${level}`} icon="xp">
       <p className="center">Lovely work. Here are <Gems n={BALANCE.gemsPerLevel} /> gems for the farm.</p>
-      {news.length > 0 && <><p className="center"><b>New for you</b></p><ul className="grid">{news.map(i => <li key={i}><div className="cell"><Icon id={i} size={64} /><span>{ITEMS[i].name}</span></div></li>)}</ul></>}
+      {news.length > 0 && <><p className="center"><b>New for you</b></p><Unlocks list={news} /></>}
       {permits(s) > 0 && <div className="permit"><Icon id="land" size={72} /><p><b>Land permit earned.</b> Tap a flag on the map to choose where your farm grows{landCost(s) ? '' : '. The first one is free'}.</p></div>}
       <Button onClick={() => { ui.open(null); if (permits(s) > 0) ui.look('land'); }}>{permits(s) > 0 ? 'Choose my land' : 'Back to the farm'}</Button>
+    </Sheet>
+  );
+}
+
+/** Opens from the star in the corner: how far along this level is, and what the next ones bring. */
+function Progress({ s }: P) {
+  const need = xpToNext(s.level), left = need - s.xp, later = [2, 3, 4].map(n => s.level + n);
+  return (
+    <Sheet title={`Level ${s.level}`} icon="xp">
+      <div className="bar big"><i style={{ width: `${(s.xp / need) * 100}%` }} /><b>{s.xp.toLocaleString('en-GB')} / {need.toLocaleString('en-GB')} XP</b></div>
+      <p className="center muted">{left.toLocaleString('en-GB')} more to go. You earn XP from crops, animals, buildings, truck orders and tasks.</p>
+      <h3>Next, at level {s.level + 1}</h3>
+      <Unlocks list={levelUnlocks(s.level + 1)} />
+      <h3>After that</h3>
+      <ul className="list">{later.map(n => <li key={n}><b className="lv">Level {n}<br /><span className="muted">{xpToNext(n - 1).toLocaleString('en-GB')} XP</span></b><span className="peek">{levelUnlocks(n).filter(u => u.icon !== 'gem').map(u => <img key={u.name} src={asset(`icons/${u.icon}.webp`)} width={40} height={40} alt={u.name} title={u.name} />)}</span></li>)}</ul>
+    </Sheet>
+  );
+}
+
+/** Where a task's Go button leads. */
+function goTo(s: GameState, to: string) {
+  if (to === 'field' || to === 'land') { ui.open(null); ui.look(to); return; }
+  ui.open(to === 'orders' || to === 'farmhouse' ? { kind: to } : s.buildings[to] ? { kind: 'building', id: to } : s.pens[to] ? { kind: 'pen', id: to } : { kind: 'build', tab: to === 'plots' ? 'land' : ANIMALS[to] ? 'animals' : 'goods' });
+}
+function Tasks({ s }: P) {
+  const list = ongoing(s);
+  return (
+    <Sheet title="Tasks" icon="tasks">
+      {list.length ? <ul className="list tasks">{list.map(t => {
+        const { have, need } = taskProgress(s, t), done = taskDone(s, t);
+        return (
+          <li key={t.id} className={done ? 'finished' : ''}><Icon id={t.icon} size={58} />
+            <div className="grow"><h3>{t.text}</h3><div className="bar"><i style={{ width: `${(have / need) * 100}%` }} /><b>{done ? 'Done' : `${have} / ${need}`}</b></div><p>Reward <Reward {...t} /></p></div>
+            {done ? <Button name="reward" label={`Collect the reward: ${t.text}`} onClick={() => { if (act({ type: 'reward', task: t.id })) play('coins'); }}>Collect</Button> : <Button tone="blue" label={`Go: ${t.text}`} onClick={() => goTo(s, t.go)}>Go</Button>}</li>
+        );
+      })}</ul> : <p className="center empty">All done for now. More tasks turn up as you level up.</p>}
     </Sheet>
   );
 }
@@ -241,7 +273,9 @@ export function PanelView({ s, panel }: P & { panel: Panel }) {
     case 'build': return <Build s={s} start={panel.tab} />;
     case 'farmhouse': return <Farmhouse s={s} />;
     case 'settings': return <Settings />;
-    case 'tools': return null;
+    case 'tools': case 'wild': return null; // these pop up beside what was tapped
+    case 'xp': return <Progress s={s} />;
+    case 'tasks': return <Tasks s={s} />;
     case 'store': return <Store s={s} tab={panel.tab} />;
     case 'building': return <BuildingPanel s={s} id={panel.id} />;
     case 'pen': return <Pen s={s} id={panel.id} />;

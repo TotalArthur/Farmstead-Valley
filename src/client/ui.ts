@@ -6,11 +6,13 @@ export type Panel =
   | { kind: 'orders' } | { kind: 'build'; tab?: BuildTab } | { kind: 'farmhouse' } | { kind: 'settings' }
   | { kind: 'store'; tab: 'silo' | 'barn' } | { kind: 'building'; id: string } | { kind: 'pen'; id: string }
   | { kind: 'plot'; index: number } | { kind: 'tools'; /** A pen, or `plot:3`. */ target: string } | { kind: 'level'; level: number }
-  | { kind: 'land'; parcel: number };
+  | { kind: 'land'; parcel: number } | { kind: 'xp' } | { kind: 'tasks' }
+  /** The menu for a wild tree, bush or rock. `target` is `scenery:3`. */
+  | { kind: 'wild'; target: string };
 
 /** What a finger does to the farm while editing. Null when farming as usual. */
 export type Edit =
-  | { tool: 'move' } | { tool: 'path'; style: string } | { tool: 'decor'; item: string } | { tool: 'plot' }
+  | { tool: 'move'; /** What was last picked up, so it can be turned. */ key?: string } | { tool: 'path'; style: string } | { tool: 'decor'; item: string } | { tool: 'plot' }
   | { tool: 'remove'; key?: string }
   | { tool: 'place'; target: string; x: number; z: number };
 

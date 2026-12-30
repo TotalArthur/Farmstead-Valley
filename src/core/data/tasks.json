@@ -1,0 +1,23 @@
+[
+  { "id": "land1",       "text": "Choose your first piece of new land",     "icon": "land",          "go": "land",      "level": 2, "count": "land",      "need": 1,   "coins": 20,   "xp": 5,  "gems": 0 },
+  { "id": "plots9",      "text": "Dig 3 new plots",                         "icon": "plot",          "go": "plots",     "level": 1, "count": "plots",     "need": 9,   "from": 6, "coins": 30, "xp": 5, "gems": 0 },
+  { "id": "bakery",      "text": "Build the Bakery",                        "icon": "bakery",        "go": "bakery",    "level": 1, "count": "has:bakery", "need": 1,  "coins": 40,   "xp": 8,  "gems": 0 },
+  { "id": "orders5",     "text": "Fill 5 truck orders",                     "icon": "orders",        "go": "orders",    "level": 1, "count": "deliver",   "need": 5,   "coins": 40,   "xp": 8,  "gems": 0 },
+  { "id": "harvest40",   "text": "Harvest 40 crops",                        "icon": "wheat",         "go": "field",     "level": 1, "count": "harvest",   "need": 40,  "coins": 30,   "xp": 8,  "gems": 0 },
+  { "id": "farmhouse3",  "text": "Upgrade the Farmhouse to level 3",        "icon": "farmhouse3",    "go": "farmhouse", "level": 1, "count": "farmhouse", "need": 3,   "coins": 60,   "xp": 12, "gems": 1 },
+  { "id": "gather20",    "text": "Collect from your animals 20 times",      "icon": "egg",           "go": "hen",       "level": 1, "count": "gather",    "need": 20,  "coins": 50,   "xp": 10, "gems": 0 },
+  { "id": "cow",         "text": "Build the Cow pasture",                   "icon": "cow",           "go": "cow",       "level": 3, "count": "has:cow",   "need": 1,   "coins": 80,   "xp": 15, "gems": 0 },
+  { "id": "farmhouse4",  "text": "Upgrade the Farmhouse to level 4",        "icon": "farmhouse4",    "go": "farmhouse", "level": 3, "count": "farmhouse", "need": 4,   "coins": 100,  "xp": 20, "gems": 1 },
+  { "id": "sugarMill",   "text": "Build the Sugar Mill",                    "icon": "sugarMill",     "go": "sugarMill", "level": 4, "count": "has:sugarMill", "need": 1, "coins": 120, "xp": 25, "gems": 0 },
+  { "id": "orders25",    "text": "Fill 25 truck orders",                    "icon": "orders",        "go": "orders",    "level": 3, "count": "deliver",   "need": 25,  "coins": 150,  "xp": 25, "gems": 1 },
+  { "id": "collect50",   "text": "Collect 50 things from your buildings",   "icon": "bread",         "go": "bakery",    "level": 3, "count": "collect",   "need": 50,  "coins": 120,  "xp": 25, "gems": 0 },
+  { "id": "farmhouse5",  "text": "Upgrade the Farmhouse to level 5",        "icon": "farmhouse5",    "go": "farmhouse", "level": 5, "count": "farmhouse", "need": 5,   "coins": 200,  "xp": 35, "gems": 1 },
+  { "id": "dairy",       "text": "Build the Dairy",                         "icon": "dairy",         "go": "dairy",     "level": 5, "count": "has:dairy", "need": 1,   "coins": 200,  "xp": 40, "gems": 0 },
+  { "id": "land5",       "text": "Claim 5 pieces of land",                  "icon": "land",          "go": "land",      "level": 5, "count": "land",      "need": 5,   "coins": 250,  "xp": 40, "gems": 1 },
+  { "id": "harvest400",  "text": "Harvest 400 crops",                       "icon": "corn",          "go": "field",     "level": 5, "count": "harvest",   "need": 400, "coins": 250,  "xp": 40, "gems": 1 },
+  { "id": "farmhouse6",  "text": "Upgrade the Farmhouse to level 6",        "icon": "farmhouse6",    "go": "farmhouse", "level": 7, "count": "farmhouse", "need": 6,   "coins": 350,  "xp": 60, "gems": 2 },
+  { "id": "pig",         "text": "Build the Pig wallow",                    "icon": "pig",           "go": "pig",       "level": 7, "count": "has:pig",   "need": 1,   "coins": 350,  "xp": 60, "gems": 0 },
+  { "id": "orders100",   "text": "Fill 100 truck orders",                   "icon": "orders",        "go": "orders",    "level": 7, "count": "deliver",   "need": 100, "coins": 500,  "xp": 80, "gems": 2 },
+  { "id": "farmhouse8",  "text": "Upgrade the Farmhouse to level 8",        "icon": "farmhouse8",    "go": "farmhouse", "level": 9, "count": "farmhouse", "need": 8,   "coins": 800,  "xp": 120, "gems": 3 },
+  { "id": "farmhouse10", "text": "Upgrade the Farmhouse to level 10",       "icon": "farmhouse10",   "go": "farmhouse", "level": 13, "count": "farmhouse", "need": 10, "coins": 2000, "xp": 250, "gems": 5 }
+]

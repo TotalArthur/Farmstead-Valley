@@ -4,6 +4,7 @@ import type { Action, GameState } from '@/core/engine';
 import { game } from '@/client/game';
 import { play } from '@/client/sound';
 import { asset, clock, ui } from '@/client/ui';
+import type { Unlock } from '@/client/unlocks';
 
 export const Icon = ({ id, size = 40 }: { id: string; size?: number }) =>
   <img src={asset(`icons/${id}.webp`)} width={size} height={size} alt="" draggable={false} />;
@@ -30,6 +31,13 @@ export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: nu
     const have = s.inv[id] ?? 0;
     return <li key={id} className={have >= n ? 'ok' : 'short'} title={ITEMS[id].name}><Icon id={id} size={size} /><b>{have}/{n}</b><span className="sr">{ITEMS[id].name}</span></li>;
   })}</ul>
+);
+
+/** New things as pictures with a name under each. */
+export const Unlocks = ({ list }: { list: Unlock[] }) => <ul className="grid">{list.map(u => <li key={u.name}><div className="cell"><Icon id={u.icon} size={60} /><span>{u.name}</span></div></li>)}</ul>;
+/** What you get for something. Leaves out whatever is nothing. */
+export const Reward = ({ coins = 0, xp = 0, gems = 0 }: { coins?: number; xp?: number; gems?: number }) => (
+  <span className="gets">{coins > 0 && <Coins n={coins} />}{xp > 0 && <span className="price"><Icon id="xp" size={24} />{xp}<span className="sr"> XP</span></span>}{gems > 0 && <Gems n={gems} />}</span>
 );
 
 /** Tabs across the top of a panel. */

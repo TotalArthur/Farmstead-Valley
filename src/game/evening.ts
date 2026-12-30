@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 type Img = Phaser.GameObjects.Image;
 /** Windows and lanterns that light up, and chimneys, as shares of each picture's width and height. */
 const LIGHTS: Record<string, [number, number][]> = {
-  farmhouse10: [[0.86, 0.815], [0.4, 0.745], [0.645, 0.835], [0.665, 0.575], [0.28, 0.475], [0.405, 0.54], [0.334, 0.81], [0.05, 0.66]], bakery: [[0.735, 0.69]], dairy: [[0.73, 0.64]], sugarMill: [[0.75, 0.626]],
+  farmhouse10: [[0.855, 0.835], [0.41, 0.735], [0.635, 0.845], [0.7, 0.535], [0.29, 0.475], [0.42, 0.54], [0.34, 0.802], [0.052, 0.655]], bakery: [[0.735, 0.69]], dairy: [[0.73, 0.64]], sugarMill: [[0.75, 0.626]],
   feedMill: [[0.557, 0.557]], barn5: [[0.175, 0.605], [0.3, 0.685], [0.43, 0.745], [0.43, 0.255], [0.575, 0.255]], lamp: [[0.5, 0.22]],
 };
 const CHIMNEYS: Record<string, [number, number]> = { farmhouse10: [0.4, 0.17], bakery: [0.43, 0.02] };

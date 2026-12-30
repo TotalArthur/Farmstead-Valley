@@ -1,6 +1,7 @@
 import { ANIMALS, BUILDINGS, CROPS, ITEMS, RECIPES, storageCap, timeLeft } from '@/core/config';
 import { animalReady, has, jobDone, quote, stored, type GameState } from '@/core/engine';
-import { canClaim, landCost, permits, WORLD } from '@/core/land';
+import { canClaim, landCost, permits, SCENERY, WORLD } from '@/core/land';
+import { CLEARS } from './looks';
 import { clock } from './ui';
 
 /** What to say about something on the farm. `done` runs from 0 to 1 and draws a bar with `label` on it. */
@@ -17,6 +18,10 @@ export function status(s: GameState, key: string, now: number): Status | null {
     if (!p) return { title: 'Empty plot', note: 'Tap to plant something' };
     const left = timeLeft(p.startAt, CROPS[p.crop].seconds, now);
     return { title: ITEMS[p.crop].name, ...(left ? during(p.startAt, CROPS[p.crop].seconds, now) : { done: 1, label: 'Ripe' }) };
+  }
+  if (kind === 'scenery') {
+    const t = WORLD.scenery[Number(no)];
+    return t && !s.cleared.includes(Number(no)) ? { title: SCENERY[t.s].name, note: `${CLEARS[SCENERY[t.s].tool]} for ${SCENERY[t.s].coins} coins` } : null;
   }
   if (kind === 'land') {
     const n = Number(no), name = WORLD.names[n];

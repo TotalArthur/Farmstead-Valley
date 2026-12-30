@@ -14,7 +14,7 @@ export interface Works { target: string; startAt: number; seconds: number }
 export interface Order { id: number; items: Bag; coins: number; xp: number; availableAt: number }
 export interface Decor extends Cell { id: number; item: string }
 export interface GameState {
-  v: 2;
+  v: 3;
   lastAt: number;
   rng: number;
   coins: number;
@@ -45,6 +45,10 @@ export interface GameState {
   cleared: number[];
   decor: Decor[];
   nextDecor: number;
+  /** Buildings and decorations facing the other way, by the same keys `move` uses. */
+  turned: string[];
+  /** Tasks whose reward has been collected. */
+  tasks: string[];
 }
 
 export type Action =
@@ -58,6 +62,10 @@ export type Action =
   | { type: 'bin'; order: number }
   | { type: 'build'; target: string; x?: number; z?: number }
   | { type: 'move'; key: string; x: number; z: number }
+  /** Face the other way. */
+  | { type: 'turn'; key: string }
+  /** Collect the reward for a finished task. */
+  | { type: 'reward'; task: string }
   /** Dig a new plot. The Farmhouse level sets how many a farm can have. */
   | { type: 'plot'; x: number; z: number }
   | { type: 'path'; style: string | null; cells: number[] }
@@ -74,6 +82,7 @@ export { canPlace, findSpot } from './land';
 import {
   canClaim, canPlace, cellAt, cellNo, DECOR, findSpot, landCost, occupant, onOwnLand, permits, SCENERY, sizeOf, WORLD, type Cell,
 } from './land';
+import { taskDone, TASKS } from './tasks';
 
 /** A rule was not met. The message is safe to show to the player. */
 export class RuleError extends Error {}
@@ -229,23 +238,28 @@ function startLayout(plots: number) {
   return {
     land: [...land], spots: structuredClone(spots) as Record<string, Cell>,
     beds: Array.from({ length: plots }, (_, i) => ({ x: field.x + (i % field.cols), z: field.z + Math.floor(i / field.cols) })),
-    paths: Object.fromEntries(paths.map(([x, z]) => [cellNo(x, z), 'plank'])), cleared: [], decor: [], nextDecor: 1,
+    paths: Object.fromEntries(paths.map(([x, z]) => [cellNo(x, z), 'plank'])), cleared: [], decor: [], nextDecor: 1, turned: [], tasks: [],
   };
 }
 
 /** Bring a save from an older version up to date. Farms from before free placement get the standard layout. */
 export function upgrade(raw: unknown): GameState {
   const old = raw as { v: number };
-  if (old.v === 2) return raw as GameState;
+  if (old.v === 3) return raw as GameState;
+  if (old.v === 2) { // no tasks or turned buildings yet. What the farm has already done counts as collected
+    const s = { ...structuredClone(raw as GameState), v: 3 as const, turned: [], tasks: [] as string[] };
+    s.tasks = TASKS.filter(t => taskDone(s, t)).map(t => t.id);
+    return s;
+  }
   if (old.v !== 1) throw new Error(`Unknown save version ${old.v}`);
   const v1 = raw as Omit<GameState, 'v'>;
-  const s: GameState = { ...structuredClone(v1), v: 2, ...startLayout(v1.plots.length) };
+  const s: GameState = { ...structuredClone(v1), v: 3, ...startLayout(v1.plots.length) };
   for (const id of [...Object.keys(BUILDINGS), ...Object.keys(ANIMALS)]) {
     if (s.spots[id] || !(s.buildings[id] || s.pens[id] || s.works.some(w => w.target === id))) continue;
     const spot = findSpot(s, sizeOf(id), { x: 16, z: 11 }) ?? findSpot(s, sizeOf(id), { x: 16, z: 11 }, true);
     if (spot) { s.spots[id] = spot; clearGround(s, spot, sizeOf(id)); }
   }
-  return s;
+  return upgrade({ ...s, v: 2 });
 }
 /** Used by upgrade only: a building the player already owns must fit, even if a tree has to go. */
 function clearGround(s: GameState, { x, z }: Cell, size: number) {
@@ -256,7 +270,7 @@ function clearGround(s: GameState, { x, z }: Cell, size: number) {
 export function newGame(now: number, seed: number): GameState {
   const ripe = now - CROPS.wheat.seconds * 1000;
   const s: GameState = {
-    v: 2, lastAt: now, rng: seed >>> 0, coins: BALANCE.start.coins, gems: BALANCE.start.gems,
+    v: 3, lastAt: now, rng: seed >>> 0, coins: BALANCE.start.coins, gems: BALANCE.start.gems,
     level: 1, xp: 0, farmhouse: 1, silo: 1, barn: 1,
     plots: Array.from({ length: FARMHOUSE[0].plots }, () => ({ crop: 'wheat', startAt: ripe })),
     inv: {}, buildings: { feedMill: { slots: BALANCE.queue.start, queue: [] } },
@@ -452,6 +466,22 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       bump(s, 'move');
       break;
     }
+    case 'turn': {
+      const id = typeof a.key === 'string' ? a.key : '';
+      need(Object.hasOwn(s.spots, id) || s.decor.some(d => `decor:${d.id}` === id), 'That does not exist.');
+      s.turned = s.turned.includes(id) ? s.turned.filter(k => k !== id) : [...s.turned, id];
+      break;
+    }
+    case 'reward': {
+      const t = TASKS.find(q => q.id === a.task);
+      need(t && s.level >= t.level, 'That does not exist.');
+      need(!s.tasks.includes(t.id), 'You already have this reward.');
+      need(taskDone(s, t), 'That is not finished yet.');
+      s.tasks.push(t.id);
+      s.coins += t.coins; s.gems += t.gems;
+      gainXp(s, t.xp, now);
+      break;
+    }
     case 'plot': {
       need(plotsLeft(s) > 0, s.farmhouse < MAX_FARMHOUSE ? 'Upgrade the Farmhouse for more plots.' : 'That is all the plots a farm can have.');
       need(whole(a.x, a.z) && canPlace(s, 1, a.x, a.z), 'It does not fit there.');
@@ -504,6 +534,7 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       need(i >= 0, 'That has gone.');
       s.coins += Math.floor(DECOR[s.decor[i].item].coins * BALANCE.decorRefund);
       s.decor.splice(i, 1);
+      s.turned = s.turned.filter(k => k !== `decor:${a.id}`);
       break;
     }
     case 'land': {
