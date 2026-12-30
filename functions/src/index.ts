@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { newGame, type Action } from '../../src/core/engine';
+import { newGame, upgrade, type Action } from '../../src/core/engine';
 import { applyBatch, MAX_BATCH, type Batch, type Reply, type Save } from '../../src/core/protocol';
 
 initializeApp();
@@ -17,6 +17,8 @@ function readBatch(raw: unknown): Batch | null {
   return b as Batch;
 }
 
+const readSave = (raw: Save): Save => ({ ...raw, state: upgrade(raw.state) });
+
 /**
  * The only way to change a farm. The client says what it wants to do, never what it has.
  * Time comes from this server, and the transaction stops two tabs spending the same coins.
@@ -26,7 +28,7 @@ export const play = onCall<{ batch?: unknown }, Promise<Reply>>({ region: 'europ
   const batch = readBatch(data?.batch), ref = db.doc(`farms/${auth.uid}`);
   return db.runTransaction(async tx => {
     const now = Date.now(), snap = await tx.get(ref);
-    const save: Save = snap.exists ? (snap.data() as Save) : { state: newGame(now, randomInt(2 ** 32)), seq: 0, client: '' };
+    const save: Save = snap.exists ? readSave(snap.data() as Save) : { state: newGame(now, randomInt(2 ** 32)), seq: 0, client: '' };
     const reply: Reply = batch ? applyBatch(save, batch, now) : { state: save.state, seq: save.seq, now, rejected: [] };
     if (!snap.exists || reply.seq !== save.seq) tx.set(ref, { state: reply.state, seq: reply.seq, client: batch?.client ?? '' });
     return reply;

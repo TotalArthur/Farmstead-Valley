@@ -1,0 +1,17 @@
+{
+  "potSprout":    { "name": "Sprout pot",    "coins": 15 },
+  "flowers":      { "name": "Flower bed",    "coins": 20 },
+  "bush1":        { "name": "Berry bush",    "coins": 20 },
+  "bush2":        { "name": "Yellow bush",   "coins": 20 },
+  "bench":        { "name": "Bench",         "coins": 40 },
+  "crates":       { "name": "Fruit crates",  "coins": 45 },
+  "lamp":         { "name": "Lantern",       "coins": 50 },
+  "potPineapple": { "name": "Pineapple pot", "coins": 60 },
+  "potMango":     { "name": "Mango pot",     "coins": 60 },
+  "palm2":        { "name": "Small palm",    "coins": 70 },
+  "palm1":        { "name": "Palm",          "coins": 90 },
+  "tree1":        { "name": "Leafy tree",    "coins": 90 },
+  "tree2":        { "name": "Blossom tree",  "coins": 140 },
+  "scarecrow":    { "name": "Scarecrow",     "coins": 180 },
+  "well":         { "name": "Wishing well",  "coins": 400 }
+}

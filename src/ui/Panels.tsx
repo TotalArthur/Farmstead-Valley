@@ -3,6 +3,7 @@ import {
   ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft,
 } from '@/core/config';
 import { animalCap, animalReady, builders, has, jobDone, quote, stored, type GameState } from '@/core/engine';
+import { canClaim, findSpot, landCost, onOwnLand, permits, sizeOf, WORLD } from '@/core/land';
 import { game } from '@/client/game';
 import { isMuted, setMuted } from '@/client/sound';
 import { asset, clock, ui, useNow, type Panel } from '@/client/ui';
@@ -92,6 +93,31 @@ function Farmhouse({ s }: P) {
 }
 const FarmhouseArt = ({ level }: { level: number }) => <img src={asset(`icons/farmhouse${level < 4 ? 1 : level < 8 ? 2 : 3}.webp`)} alt="" height={170} />;
 
+/** Upgrades start at once. Something new needs a place to stand first. */
+function startBuild(s: GameState, id: string) {
+  if (id === 'farmhouse' || s.spots[id]) { act({ type: 'build', target: id }); return; }
+  const spot = findSpot(s, sizeOf(id), { x: 16, z: 12 });
+  if (spot) ui.edit({ tool: 'place', target: id, ...spot });
+  else game.notice('No room. Clear some trees or claim more land.');
+}
+
+function Land({ s, parcel }: P & { parcel: number }) {
+  const cost = landCost(s), left = permits(s), next = canClaim(s, parcel);
+  const { parcel: size, columns } = WORLD, x0 = (parcel % columns) * size, z0 = Math.floor(parcel / columns) * size;
+  const inside = (x: number, z: number) => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size;
+  const cells = Array.from({ length: size * size }, (_, i) => [x0 + (i % size), z0 + Math.floor(i / size)]).filter(([x, z]) => onOwnLand({ ...s, land: [parcel] }, x, z)).length;
+  const wild = WORLD.scenery.filter(t => inside(t.x, t.z)).length;
+  return (
+    <Sheet title={WORLD.names[parcel]} icon="land">
+      <p className="center">{cells} squares to build on, with {wild} trees and rocks to keep or clear.</p>
+      {!next ? <p className="center muted">Claim the land next to your farm first, then work your way out here.</p>
+        : left > 0 ? <><Button disabled={s.coins < cost} onClick={() => { if (act({ type: 'land', parcel })) ui.open(null); }}>Claim this land <Coins n={cost} /></Button>
+          <p className="center muted">{s.coins < cost ? `You need ${(cost - s.coins).toLocaleString('en-GB')} more coins.` : `Uses 1 of your ${left} permit${left > 1 ? 's' : ''}.`}</p></>
+          : <p className="center"><b>You earn a land permit at every level.</b><br />The next one comes at level {s.level + 1}.</p>}
+    </Sheet>
+  );
+}
+
 function Build({ s }: P) {
   const now = useNow();
   const free = builders(s) - s.works.length;
@@ -101,7 +127,7 @@ function Build({ s }: P) {
     return (
       <li key={id} className={q.blocked && !w ? 'dim' : ''}>
         <Icon id={icon} size={62} /><div className="grow"><h3>{name}</h3><p className="muted">{w ? 'Being built' : q.blocked ?? note}</p>{w && <Bar left={left} total={w.seconds * 1000} />}</div>
-        <div className="end">{w ? <Rush ms={left} kind="works" id={id} /> : !q.blocked && <><span className="muted">{clock(q.seconds * 1000)}</span><Button label={`Build ${name}`} disabled={s.coins < q.coins || !free} onClick={() => act({ type: 'build', target: id })}><Coins n={q.coins} /></Button></>}</div>
+        <div className="end">{w ? <Rush ms={left} kind="works" id={id} /> : !q.blocked && <><span className="muted">{clock(q.seconds * 1000)}</span><Button label={`Build ${name}`} disabled={s.coins < q.coins || !free} onClick={() => startBuild(s, id)}><Coins n={q.coins} /></Button></>}</div>
       </li>
     );
   };
@@ -192,13 +218,14 @@ function Seeds({ s, seed, index }: P & { seed: string | null; index?: number }) 
   );
 }
 
-function LevelUp({ level }: { level: number }) {
+function LevelUp({ s, level }: P & { level: number }) {
   const news = [...Object.keys(CROPS).filter(c => CROPS[c].level === level), ...Object.keys(RECIPES).filter(r => RECIPES[r].level === level)];
   return (
     <Sheet title={`Level ${level}`} icon="xp">
       <p className="center">Lovely work. Here are <Gems n={BALANCE.gemsPerLevel} /> gems for the farm.</p>
       {news.length > 0 && <><p className="center"><b>New for you</b></p><ul className="grid">{news.map(i => <li key={i}><div className="cell"><Icon id={i} size={64} /><span>{ITEMS[i].name}</span></div></li>)}</ul></>}
-      <Button onClick={() => ui.open(null)}>Back to the farm</Button>
+      {permits(s) > 0 && <div className="permit"><Icon id="land" size={72} /><p><b>Land permit earned.</b> Tap a flag on the map to choose where your farm grows{landCost(s) ? '' : '. The first one is free'}.</p></div>}
+      <Button onClick={() => { ui.open(null); if (permits(s) > 0) ui.look('land'); }}>{permits(s) > 0 ? 'Choose my land' : 'Back to the farm'}</Button>
     </Sheet>
   );
 }
@@ -227,6 +254,7 @@ export function PanelView({ s, panel, seed }: P & { panel: Panel; seed: string |
     case 'pen': return <Pen s={s} id={panel.id} />;
     case 'plot': return <Plot s={s} index={panel.index} />;
     case 'seeds': return <Seeds s={s} seed={seed} index={panel.index} />;
-    case 'level': return <LevelUp level={panel.level} />;
+    case 'level': return <LevelUp s={s} level={panel.level} />;
+    case 'land': return <Land s={s} parcel={panel.parcel} />;
   }
 }

@@ -207,7 +207,33 @@ function i2(x) { return Math.round(x * 100) % 2 === 0; }
 
 const boat = () => group([mesh(hull([[-0.3, 0.3, -0.45], [0.3, 0.3, -0.45], [-0.34, 0.3, 0.2], [0.34, 0.3, 0.2], [0, 0.34, 0.66], [-0.2, 0, -0.4], [0.2, 0, -0.4], [-0.2, 0, 0.2], [0.2, 0, 0.2], [0, 0.02, 0.5]]), C.wood2), mesh(hull([[-0.23, 0.305, -0.38], [0.23, 0.305, -0.38], [-0.26, 0.305, 0.17], [0.26, 0.305, 0.17], [0, 0.335, 0.52]]), C.brown), box(0.54, 0.05, 0.14, C.wood3, { p: [0, 0.29, -0.2] }), box(0.54, 0.05, 0.14, C.wood3, { p: [0, 0.29, 0.14] })], { p: [0, -0.1, 0] });
 
+// ---------- pieces the player lays or places ----------
+const leafy = (cols, bits) => group([bar([0, 0, 0], [0.03, 0.62, 0], 0.1, C.trunk2, { r1: 0.07, n: 7 }), bar([0.02, 0.4, 0], [0.2, 0.68, 0.06], 0.045, C.trunk2),
+  ...[[0, 1.02, 0, 0.42], [0.28, 0.84, 0.1, 0.29], [-0.26, 0.86, 0.12, 0.3], [0.04, 0.82, 0.3, 0.27], [0.05, 1.32, 0.02, 0.27]].map(([x, y, z, r], i) => ball(r, cols[i % cols.length], { jit: 0.1, p: [x, y, z] })),
+  bits && [[0.3, 1.12, 0.26], [-0.05, 1.05, 0.42], [0.45, 0.9, 0.22], [-0.3, 1.0, 0.36], [0.2, 1.4, 0.2], [0.12, 0.76, 0.52], [0.4, 1.28, 0.02], [-0.1, 1.42, 0.22]].map(p => ball(0.055, bits, { d: 0, p }))]);
+const boards = along => group([0, 1, 2, 3].map(k => { const o = -0.375 + k * 0.25, j = rnd(-0.03, 0.03); return plank(rnd(1.0, 1.08), 0.215, { p: along === 'x' ? [o, 0, j] : [j, 0, o], r: [0, (along === 'x' ? PI / 2 : 0) + rnd(-0.035, 0.035), 0] }); }));
+const flags = () => group([[-0.27, -0.25, 0.25], [0.2, -0.29, 0.22], [0.31, 0.12, 0.2], [-0.05, 0.05, 0.22], [-0.33, 0.22, 0.17], [0.08, 0.36, 0.17], [0.41, -0.42, 0.09], [-0.12, 0.42, 0.09], [-0.42, -0.02, 0.08], [0.36, 0.41, 0.12]].map(([x, z, r]) => {
+  const n = 6 + Math.floor(rnd(0, 2)), off = rnd(0, 2), k = Array.from({ length: n }, () => rnd(0.85, 1.12));
+  const at = (q, y) => k.map((v, i) => [Math.cos(off + (i / n) * PI * 2) * r * v * q, y, Math.sin(off + (i / n) * PI * 2) * r * v * q]);
+  return mesh(hull([...at(1.06, 0), ...at(1.06, 0.035), ...at(0.9, 0.055)]), pick([C.rock, '#cbb294', '#d9c6a0']), { p: [x, 0, z], paint: 0.06 });
+}));
+// Steps climb 0.56 to the terrace behind the cell, towards -x or -z.
+const steps = turn => group([0, 1, 2, 3].map(k => box(0.27, 0.14 * (4 - k) - 0.02, 0.96, pick([C.wood, C.wood2, C.wood3]), { p: [-0.375 + k * 0.25, 0, 0], c: 0.02 })), { r: [0, turn, 0] });
+const PLACED = {
+  flowers: () => group([box(0.8, 0.12, 0.6, C.woodDark), box(0.7, 0.03, 0.5, C.soil, { p: [0, 0.11, 0] }), ...spread(11, 0.33, (x, z, i) => [bar([x, 0.12, z * 0.7], [x, 0.26 + (i % 3) * 0.03, z * 0.7], 0.013, C.leaf3), ball(0.07, [C.magenta, C.yellow, C.pink, C.white][i % 4], { d: 0, p: [x, 0.3 + (i % 3) * 0.03, z * 0.7] }), leaf(0.13, 0.07, C.leaf, { seg: 2, p: [x, 0.14, z * 0.7], r: [0, i, 0] })])]),
+  scarecrow: () => group([bar([0, 0, 0], [0, 1.0, 0], 0.035, C.post), bar([-0.36, 0.68, 0], [0.36, 0.68, 0], 0.03, C.post), box(0.34, 0.36, 0.2, C.blue, { p: [0, 0.4, 0], top: 0.85 }), ...[-1, 1].map(s => [box(0.2, 0.13, 0.15, C.blue, { p: [s * 0.25, 0.62, 0] }), ball(0.07, C.straw, { d: 0, p: [s * 0.38, 0.68, 0] })]), box(0.12, 0.12, 0.03, C.yellow, { p: [0.06, 0.46, 0.1] }), ball(0.16, C.straw, { p: [0, 0.94, 0] }), cyl(0.27, 0.25, 0.035, C.terra, { n: 9, p: [0, 1.03, 0] }), cyl(0.15, 0.09, 0.17, C.terra, { n: 8, p: [0, 1.06, 0] }), ...[-0.05, 0.05].map(z => ball(0.022, C.dark, { d: 0, p: [0.145, 0.95, z] })), ...ring(6, () => leaf(0.14, 0.05, C.straw, { seg: 2, drop: 0.8, p: [0.1, 0.4, 0] }))], { r: [0, -0.6, 0] }),
+  well: () => group([cyl(0.36, 0.34, 0.32, C.rock, { n: 10, paint: 0.1, scale: 9 }), cyl(0.38, 0.38, 0.06, C.rock2, { n: 10, p: [0, 0.32, 0] }), cyl(0.27, 0.27, 0.02, C.blue, { n: 10, p: [0, 0.37, 0] }), ...[-0.32, 0.32].map(x => bar([x, 0.3, 0], [x, 0.95, 0], 0.035, C.post)), bar([-0.36, 0.72, 0], [0.36, 0.72, 0], 0.03, C.woodDark), box(0.13, 0.13, 0.13, C.wood2, { p: [0.02, 0.48, 0], top: 1.15 }), gable(0.62, 0.5, 0.24, [C.red, C.terra], { y: 0.92, n: 2, over: 0.08, thick: 0.05 })]),
+};
+const facing = (f, turn) => () => group([f()], { r: [0, turn, 0] });
+const laden = () => group([truck(), cargo()]);
+export const PATHS = {
+  path_plank_x1: () => boards('x'), path_plank_x2: () => boards('x'), path_plank_z1: () => boards('z'), path_plank_z2: () => boards('z'),
+  path_stone_1: flags, path_stone_2: () => group([flags()], { r: [0, PI / 2, 0] }), path_stone_3: () => group([flags()], { r: [0, PI, 0] }),
+  steps_x: () => steps(0), steps_z: () => steps(-PI / 2),
+};
+
 export const SPRITES = {
+  tree1: () => leafy([C.leaf, C.leaf3, C.leaf2]), tree2: () => leafy([C.pink, '#f7b3ae', C.pinkDark], C.white), ...PLACED, ...PATHS,
   palm1: () => palm(1.55, 0.35, 0.6), palm2: () => palm(1.1, 0.22, 3.6), palm3: () => palm(1.9, 0.5, -1.1),
   rock1: () => group([rock(0.4, 0.42, C.rock), group([rock(0.2, 0.2, C.rock2)], { p: [0.38, 0, 0.22] })]), rock2: () => group([rock(0.46, 0.34, C.rock2)]),
   bush1: () => bush(C.leaf, C.magenta), bush2: () => bush(C.leaf2, C.yellow),
@@ -216,7 +242,12 @@ export const SPRITES = {
   bench: () => group([...[-0.34, 0.34].map(x => [box(0.08, 0.2, 0.32, C.woodDark, { p: [x, 0, 0] }), box(0.08, 0.5, 0.07, C.post, { p: [x, 0, -0.17] })]), ...[-0.09, 0.03, 0.15].map(z => plank(0.9, 0.11, { p: [0, 0.2, z] })), ...[0.3, 0.42].map(y => box(0.9, 0.09, 0.04, C.wood, { p: [0, y, -0.14] }))]),
   crates: () => group([crate([F.pineapple, F.fruit, F.mango].map((f, i) => group([f(0.8)], { p: [-0.13 + i * 0.13, 0.02, (i % 2) * 0.05 - 0.02] }))), group([crate([0, 1, 2, 3].map(i => group([F.tomato(0.7)], { p: [-0.12 + (i % 2) * 0.2, 0.02, -0.06 + Math.floor(i / 2) * 0.12] })))], { p: [0.12, 0, 0.42], r: [0, 0.25, 0] })]),
   bed, ...Object.fromEntries(Object.entries(crops).map(([k, f]) => [`crop_${k}`, f])), ...buildings, ...pens, ...animals,
-  truck, truckLoaded: () => group([truck(), cargo()]), truckBack: () => group([truck()], { r: [0, PI, 0] }), boat, lamp,
+  ...Object.fromEntries([['s', 0], ['n', PI], ['e', PI / 2], ['w', -PI / 2]].flatMap(([k, a]) => [[`truck_${k}`, facing(truck, a)], [`laden_${k}`, facing(laden, a)]])), boat, lamp,
 };
+const spade = () => group([bar([0, 0.3, 0], [0, 0.95, 0], 0.035, C.wood2, { n: 7 }), box(0.22, 0.05, 0.07, C.woodDark, { p: [0, 0.93, 0] }), mesh(hull([[-0.15, 0.34, 0.03], [0.15, 0.34, 0.03], [-0.14, 0.12, 0.03], [0.14, 0.12, 0.03], [0, 0, 0.02], [-0.15, 0.34, -0.03], [0.15, 0.34, -0.03], [0, 0, -0.02]]), C.metal)], { r: [0, PI / 4, 0] });
+const axe = () => group([group([bar([0, 0, 0], [0, 0.8, 0], 0.04, C.wood2, { n: 7 }), mesh(hull([[0, 0.78, 0.04], [0, 0.52, 0.04], [0, 0.78, -0.04], [0, 0.52, -0.04], [0.3, 0.86, 0], [0.34, 0.65, 0], [0.3, 0.44, 0]]), C.metal), box(0.09, 0.28, 0.1, C.red, { p: [0, 0.51, 0] })], { r: [0, 0, -0.4] })], { r: [0, PI / 4, 0] });
+const deed = () => group([mesh(hull([[-0.5, 0, -0.5], [0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5], [-0.46, 0.2, -0.46], [0.46, 0.2, -0.46], [-0.46, 0.2, 0.46], [0.46, 0.2, 0.46]]), C.sand), box(0.8, 0.05, 0.8, C.grass, { p: [0, 0.19, 0] }), bar([0, 0.2, 0], [0, 0.95, 0], 0.03, C.post), box(0.36, 0.24, 0.03, C.magenta, { p: [0.19, 0.68, 0] })]);
+Object.assign(icons, { move: () => group([group([buildings.barn()], { s: 0.5, p: [0, 0.16, 0] }), box(1.0, 0.08, 1.0, C.leaf3)]), plank: () => boards('z'), stone: flags, spade, axe, land: deed, flowers: PLACED.flowers });
+for (const k of ['potSprout', 'bush1', 'bush2', 'bench', 'crates', 'lamp', 'potPineapple', 'potMango', 'palm1', 'palm2', 'palm3', 'tree1', 'tree2', 'scarecrow', 'well', 'rock1', 'rock2']) icons[k] = () => SPRITES[k]();
 export const ICONS = icons;
 export { plank, rock };

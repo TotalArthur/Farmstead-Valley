@@ -1,7 +1,7 @@
 // Runs inside headless Chromium. window.art.* is called by render.mjs.
 import { LIGHT, SHADOW, THREE, setSeed } from './kit.js';
-import { ICONS, SPRITES } from './models.js';
-import { buildGround, heightAt } from './ground.js';
+import { ICONS, PATHS, SPRITES } from './models.js';
+import { buildGround, world } from './ground.js';
 import layout from '../../src/game/layout.json';
 
 const SS = 2, S = layout.tileW / Math.SQRT2; // px per world unit
@@ -35,7 +35,7 @@ const SOFT = [0.8, 0.71, 0.76], ANIMALS = ['hen', 'cow', 'pig']; // gentler shad
 const FRONT = new THREE.Vector3(0.75, 0.85, 0.12).normalize();
 const SIZE = 900;
 window.art = {
-  sprites: Object.keys(SPRITES), icons: Object.keys(ICONS), size: SIZE, ss: SS,
+  sprites: Object.keys(SPRITES), flat: Object.keys(PATHS), icons: Object.keys(ICONS), size: SIZE, ss: SS,
   sprite(name) { setSeed(name.length * 31 + name.charCodeAt(0)); return shot(stage(SPRITES[name](), { w: SIZE, h: SIZE, cy: 150, reach: 3.4, tint: ANIMALS.includes(name) ? SOFT : SHADOW })); },
   shadow(name) {
     setSeed(name.length * 31 + name.charCodeAt(0));
@@ -49,14 +49,26 @@ window.art = {
     const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), r = b.getBoundingSphere(new THREE.Sphere()).radius;
     return shot(stage(o, { w: 260, h: 260, target: c.toArray(), reach: r * 1.6, map: 1024, scale: 125 / r, tint: SOFT, light: FRONT }));
   },
-  /** Island bake. Origin (0,0,0) lands at pixel (ox, oy). */
-  ground() {
-    const g = new THREE.Group(); g.add(buildGround(layout));
-    for (const p of layout.props) { setSeed(p.s.length * 31 + p.s.charCodeAt(0)); const o = SPRITES[p.s](); shadowOnly(o); o.position.add(new THREE.Vector3(p.x, heightAt(layout, p.x, p.z), p.z)); g.add(o); }
-    const W = layout.map[0].length, H = layout.map.length, w = Math.ceil(((W + H) * layout.tileW) / 2 / 8) * 8, h = Math.ceil((((W + H) * layout.tileH) / 2 + 100) / 8) * 8;
-    const mx = ((W - H) / 2) * (layout.tileW / 2), my = ((W + H) / 2) * (layout.tileH / 2); // screen centre of the map
-    const st = stage(g, { w, h, target: [W / 2, 0, H / 2], cy: 40, reach: 19, map: 8192, ss: 1.875 });
-    return { url: shot(st), w, h, ox: w / 2 - mx, oy: h / 2 + 40 - my };
+  /** One piece of the island, or a white cut-out of one parcel when `parcel` is given. Origin (0,0,0) lands at pixel (ox, oy). */
+  ground({ x, y, w, h, ss = SS, parcel = null }) {
+    const g = (window.island ??= buildGround(layout)), W = world.map[0].length, H = world.map.length;
+    const size = window.art.island();
+    let object = g;
+    if (parcel !== null) {
+      const P = world.parcel, px = (parcel % world.columns) * P, pz = Math.floor(parcel / world.columns) * P, far = 50;
+      const clip = [[1, 0, -px + (px ? 0 : far)], [-1, 0, px + P + (px + P < W ? 0 : far)], [0, 1, -pz + (pz ? 0 : far)], [0, -1, pz + P + (pz + P < 32 ? 0 : far)]].map(([a, b, d]) => new THREE.Plane(new THREE.Vector3(a, 0, b), d));
+      const white = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, clippingPlanes: clip });
+      const hide = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+      renderer.localClippingEnabled = true;
+      object = new THREE.Group();
+      for (const m of [hide, white]) { const c = g.clone(); const drop = []; c.traverse(o => { if (o.isMesh) { if (o.material.isMeshBasicMaterial) drop.push(o); else o.material = m; } }); drop.forEach(o => o.removeFromParent()); c.children.filter(k => k.userData.sea).forEach(k => k.removeFromParent()); c.renderOrder = m === hide ? 0 : 1; c.traverse(o => { o.renderOrder = c.renderOrder; }); object.add(c); }
+    }
+    const cx = x + w / 2 - size.ox - ((W - H) / 2) * (layout.tileW / 2), cy = -(y + h / 2 - size.oy - ((W + H) / 2) * (layout.tileH / 2));
+    return shot(stage(object, { w, h, cx, cy, target: [W / 2, 0, H / 2], reach: 26, map: 8192, ss }));
+  },
+  island() {
+    const W = world.map[0].length, H = world.map.length;
+    return { w: ((W + H) * layout.tileW) / 2 + 120, h: ((W + H) * layout.tileH) / 2 + 140, ox: (H * layout.tileW) / 2 + 60, oy: 100, parcels: world.names.length };
   },
   /** Tileable sea: broken strands where cells meet, like light on shallow water. */
   water() {

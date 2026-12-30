@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, CROPS, FARMHOUSE, ITEMS, RECIPES, orderCoins, sellPrice, timeLeft, xpToNext } from '@/core/config';
-import { act, isRipe, newGame, orderable, room, settle, stored, type Action, type GameState } from '@/core/engine';
+import { act, isRipe, newGame, orderable, room, settle, stored, upgrade, type Action, type GameState } from '@/core/engine';
+import { canClaim, canPlace, cellNo, DECOR, landCost, occupant, onOwnLand, PARCELS, permits, SCENERY, sizeOf, tile, WORLD } from '@/core/land';
 import { applyBatch } from '@/core/protocol';
 
 const T0 = 1_800_000_000_000;
@@ -109,8 +110,91 @@ describe('farm rules', () => {
       { type: 'sell', item: 'wheat', count: -5 }, { type: 'sell', item: 'wheat', count: 1.5 }, { type: 'sell', item: 'wheat', count: NaN },
       { type: 'build', target: 'constructor' }, { type: 'build', target: null }, { type: 'craft', recipe: 'toString' },
       { type: 'rush', kind: 'plot', id: 'length' }, { type: 'rush', kind: 'works', id: 'farmhouse' }, { type: 'nope' }, { type: 'buySlot', building: 'hasOwnProperty' },
+      { type: 'move', key: '__proto__', x: 9, z: 9 }, { type: 'move', key: 'plot:99', x: 9, z: 9 }, { type: 'move', key: 'plot:length', x: 9, z: 9 }, { type: 'move', key: 'barn', x: 9.5, z: 9 }, { type: 'move', key: 'barn', x: 1e9, z: -4 }, { type: 'move', key: null, x: 1, z: 1 },
+      { type: 'path', style: 'constructor', cells: [400] }, { type: 'path', style: 'plank', cells: [-1] }, { type: 'path', style: 'plank', cells: 'all' }, { type: 'path', style: null, cells: ['__proto__'] },
+      { type: 'clear', scenery: -1 }, { type: 'clear', scenery: '0' }, { type: 'decorate', item: 'toString', x: 17, z: 10 }, { type: 'decorate', item: 'well', x: null, z: 10 }, { type: 'store', id: 4 },
+      { type: 'land', parcel: 'length' }, { type: 'land', parcel: 99 }, { type: 'build', target: 'cow', x: 'a', z: 0 },
     ];
     for (const a of bad) expect(() => act(rich({ inv: { wheat: 10 } }), a as unknown as Action, T0), JSON.stringify(a)).toThrow(expect.objectContaining({ constructor: expect.objectContaining({ name: 'RuleError' }) }));
+  });
+});
+
+/** Every cell holds one thing at most, on land the player owns. */
+function noOverlaps(s: GameState) {
+  const seen = new Set<string>();
+  const put = (x: number, z: number, size: number, what: string) => {
+    for (let j = z; j < z + size; j++) for (let i = x; i < x + size; i++) {
+      expect(onOwnLand(s, i, j), `${what} at ${i},${j}`).toBe(true);
+      expect(seen.has(`${i},${j}`), `${what} overlaps at ${i},${j}`).toBe(false);
+      expect(s.paths[cellNo(i, j)], `${what} on a path`).toBeUndefined();
+      seen.add(`${i},${j}`);
+    }
+  };
+  for (const [id, at] of Object.entries(s.spots)) put(at.x, at.z, sizeOf(id), id);
+  s.beds.forEach((b, i) => put(b.x, b.z, 1, `plot ${i}`));
+  s.decor.forEach(d => put(d.x, d.z, 1, d.item));
+  WORLD.scenery.forEach((t, i) => { if (onOwnLand(s, t.x, t.z) && !s.cleared.includes(i)) put(t.x, t.z, 1, t.s); });
+}
+
+describe('land and layout', () => {
+  it('has a tidy starting farm and sound data', () => {
+    noOverlaps(newGame(T0, 1));
+    for (const [x, z] of WORLD.start.paths) expect(occupant(newGame(T0, 1), x, z)).toBeNull();
+    for (const t of WORLD.scenery) { expect(SCENERY[t.s]).toBeDefined(); expect('sgSG').toContain(tile(t.x, t.z)); }
+    expect(WORLD.map.every(r => r.length === WORLD.map[0].length)).toBe(true);
+  });
+  it('moves buildings, plots and lifts paths underneath', () => {
+    let s = act(newGame(T0, 1), { type: 'move', key: 'barn', x: 12, z: 16 }, T0);
+    expect(s.spots.barn).toEqual({ x: 12, z: 16 });
+    expect(s.paths[cellNo(12, 16)]).toBeUndefined();
+    s = act(s, { type: 'move', key: 'plot:0', x: 9, z: 14 }, T0);
+    noOverlaps(s);
+    expect(() => act(s, { type: 'move', key: 'barn', x: 15, z: 11 }, T0)).toThrow('does not fit');   // feed mill
+    expect(() => act(s, { type: 'move', key: 'barn', x: 12, z: 12 }, T0)).toThrow('does not fit');   // half on the hill
+    expect(() => act(s, { type: 'move', key: 'barn', x: 4, z: 14 }, T0)).toThrow('does not fit');    // not our land
+    expect(act(s, { type: 'move', key: 'barn', x: 13, z: 16 }, T0).spots.barn.x).toBe(13);            // may overlap its old self
+  });
+  it('clears trees for coins, once', () => {
+    const s = act(newGame(T0, 1), { type: 'clear', scenery: 0 }, T0);
+    expect(s.coins).toBe(40 - SCENERY[WORLD.scenery[0].s].coins);
+    expect(() => act(s, { type: 'clear', scenery: 0 }, T0)).toThrow('gone');
+    const far = WORLD.scenery.findIndex(t => !onOwnLand(s, t.x, t.z));
+    expect(() => act(s, { type: 'clear', scenery: far }, T0)).toThrow('Claim this land');
+  });
+  it('paints, restyles and removes paths, charging only for new cells', () => {
+    const a = cellNo(16, 13), b = cellNo(17, 14);
+    let s = act(rich(), { type: 'path', style: 'plank', cells: [a, b] }, T0);
+    expect(1e6 - s.coins).toBe(2);
+    s = act(s, { type: 'path', style: 'stone', cells: [a] }, T0);
+    expect(s.paths[a]).toBe('stone');
+    s = act(s, { type: 'path', style: null, cells: [a, b] }, T0);
+    expect(s.paths[a]).toBeUndefined();
+    expect(() => act(s, { type: 'path', style: 'plank', cells: [cellNo(12, 26)] }, T0)).toThrow('go there'); // harbour road
+  });
+  it('decorations never pay back more than they cost', () => {
+    for (const item of Object.keys(DECOR)) {
+      const s = act(rich(), { type: 'decorate', item, x: 17, z: 10 }, T0);
+      expect(act(s, { type: 'store', id: 1 }, T0).coins).toBeLessThan(1e6);
+    }
+  });
+  it('gives a land permit per level and the first parcel free', () => {
+    const one = newGame(T0, 1);
+    expect(() => act(one, { type: 'land', parcel: 4 }, T0)).toThrow('permit');
+    const two = { ...one, level: 2 };
+    expect(permits(two)).toBe(1);
+    expect(() => act(two, { type: 'land', parcel: 0 }, T0)).toThrow('next to your own');
+    const s = act(two, { type: 'land', parcel: 4 }, T0);
+    expect([s.coins, permits(s)]).toEqual([40, 0]);
+    expect(canPlace(s, 2, 2, 14)).toBe(WORLD.scenery.every(t => !(t.x >= 2 && t.x < 4 && t.z >= 14 && t.z < 16)));
+  });
+  it('carries farms over from version 1', () => {
+    const { land: _l, spots: _s, beds: _b, paths: _p, cleared: _c, decor: _d, nextDecor: _n, ...rest } = newGame(T0, 1);
+    const b = { slots: 2, queue: [] };
+    const v1 = { ...rest, v: 1, farmhouse: 10, level: 20, coins: 777, plots: Array(30).fill(null), buildings: { feedMill: b, bakery: b, sugarMill: b, dairy: b }, pens: { hen: [null], cow: [null], pig: [null] } };
+    const s = upgrade(v1);
+    expect([s.v, s.coins, s.beds.length, Object.keys(s.spots).length]).toEqual([2, 777, 30, 11]);
+    noOverlaps(s);
+    expect(upgrade(s)).toBe(s);
   });
 });
 
@@ -132,6 +216,7 @@ describe('a greedy bot', () => {
       for (const r of Object.keys(RECIPES)) if ((s.inv[r] ?? 0) < 4) tryAct({ type: 'craft', recipe: r });
       for (const b of ['farmhouse', 'bakery', 'cow', 'sugarMill', 'dairy', 'pig', 'silo', 'barn']) tryAct({ type: 'build', target: b });
       for (const a of Object.keys(ANIMALS)) if (s.coins > 500) tryAct({ type: 'buyAnimal', animal: a });
+      if (permits(s) > 0) for (let p = 0; p < PARCELS; p++) if (canClaim(s, p) && s.coins > landCost(s) * 2) { tryAct({ type: 'land', parcel: p }); break; }
       if (steps % 30 === 0) for (const o of s.orders) tryAct({ type: 'bin', order: o.id });
       for (const st of ['silo', 'barn'] as const) if (room(s, st) < 4) {
         const big = Object.keys(s.inv).filter(i => ITEMS[i].store === st).sort((a, b) => s.inv[b] - s.inv[a])[0];
@@ -142,6 +227,9 @@ describe('a greedy bot', () => {
     }
     console.log(`bot: farmhouse 10 after ${((t - T0) / 36e5).toFixed(1)} h of play, level ${s.level}`);
     expect(s.farmhouse).toBe(10);
+    expect(s.plots).toHaveLength(30);
+    expect(s.land).toHaveLength(PARCELS);
+    noOverlaps(s);
   }, 60_000);
 });
 

@@ -1,9 +1,11 @@
 // Bakes the whole island (sand slabs, grass, boardwalks, foam) from the ASCII map in layout.json.
 import { C, THREE, bar, box, group, mesh, pick, rnd, setSeed } from './kit.js';
 import { plank, rock } from './models.js';
+import data from '../../src/core/data/world.json';
 
 export const isTerrace = c => c === 'S' || c === 'G';
 const isLand = c => !!c && !'.#'.includes(c);
+export const world = data;
 
 /** Distance field for a set of tiles: rounded squares melted together, so joins keep a small notch. */
 function field(cells, half, r, k = 0.16) {
@@ -64,8 +66,8 @@ function extrude(loops, y0, y1, color, opts = {}) {
 
 export function buildGround(layout) {
   setSeed(42);
-  const { map, levels } = layout, H = map.length, W = map[0].length, at = (i, j) => map[j]?.[i];
-  const G = levels.ground, T = levels.terrace, kids = [];
+  const { map } = data, H = map.length, W = map[0].length, at = (i, j) => map[j]?.[i];
+  const [, G, T] = layout.heights, kids = [];
   const land = field((i, j) => isLand(at(i, j)), 0.54, 0.26), terr = field((i, j) => isTerrace(at(i, j)), 0.54, 0.26);
 
   const foam = new THREE.MeshBasicMaterial({ color: '#66e6b8', side: THREE.DoubleSide, toneMapped: false });
@@ -91,14 +93,11 @@ export function buildGround(layout) {
   grass((i, j) => at(i, j) === 'g', G);
   grass((i, j) => at(i, j) === 'G', T);
 
-  // boardwalks: '|' and '#' run along z, '=' along x, '+' joins them, '#' is a bridge over water
+  // the harbour road and its bridge, the only path that is part of the land itself
   map.forEach((row, j) => [...row].forEach((c, i) => {
-    if (!'|=+#'.includes(c)) return;
+    if (c !== 'r' && c !== '#') return;
     const y = c === '#' ? G - 0.02 : G + 0.005;
-    for (let k = 0; k < 4; k++) {
-      const o = 0.125 + k * 0.25, p = c === '=' ? [i + o, y, j + 0.5 + rnd(-0.03, 0.03)] : [i + 0.5 + rnd(-0.03, 0.03), y, j + o];
-      kids.push(plank(rnd(1.0, 1.1), 0.215, { p, r: [0, (c === '=' ? Math.PI / 2 : 0) + rnd(-0.035, 0.035), 0] }));
-    }
+    for (let k = 0; k < 4; k++) kids.push(plank(rnd(1.0, 1.1), 0.215, { p: [i + 0.5 + rnd(-0.03, 0.03), y, j + 0.125 + k * 0.25], r: [0, rnd(-0.035, 0.035), 0] }));
     if (c === '#') {
       for (const s of [0.1, 0.9]) kids.push(box(0.09, 0.09, 1.02, C.woodDark, { p: [i + s, y - 0.09, j + 0.5] }));
       for (const s of [-0.06, 1.06]) {
@@ -107,15 +106,9 @@ export function buildGround(layout) {
       }
     }
   }));
-  // steps from the terrace to the boardwalk
-  for (let k = 0; k < 4; k++) kids.push(box(0.2, 0.1, 0.9, pick([C.wood, C.wood2, C.wood3]), { p: [8.06 + k * 0.17, T - 0.16 - k * 0.12, 6.5], c: 0.02 }));
-  // stepping stones to the buildings
-  for (const [x, z, h] of [[4.6, 6.3, T], [4.7, 6.9, T], [5.9, 6.2, T], [7.1, 6.4, T], [10.3, 6.1, G], [10.2, 6.6, G], [13.1, 6.1, G], [13, 6.6, G], [16.7, 6.1, G], [16.6, 6.6, G], [5.9, 10.9, G], [6.6, 11, G], [7.3, 10.9, G], [5.9, 13.6, G], [6.6, 13.5, G], [7.3, 13.6, G]])
-    kids.push(group([rock(0.2, 0.05, pick([C.rock, C.rock2]))], { p: [x, h, z], r: [0, rnd(0, 3), 0] }));
   for (const [x, z, r] of layout.seaRocks) {
     const g = group([rock(r, r * 0.55, pick([C.rock, C.rock2]))], { p: [x, -0.02, z] }); kids.push(g);
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r + 0.07, 14).rotateX(-Math.PI / 2), foam); m.position.set(x, 0.004, z); m.scale.z = 0.88; kids.push(m);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(r + 0.07, 14).rotateX(-Math.PI / 2), foam); m.position.set(x, 0.004, z); m.scale.z = 0.88; g.userData.sea = true; kids.push(m);
   }
   return group(kids);
 }
-export const heightAt = (layout, x, z) => { const c = layout.map[Math.floor(z)]?.[Math.floor(x)]; return isTerrace(c) ? layout.levels.terrace : isLand(c) || c === '#' ? layout.levels.ground : 0; };

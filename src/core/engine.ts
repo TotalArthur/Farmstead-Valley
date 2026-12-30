@@ -12,8 +12,9 @@ export interface Job { recipe: string; startAt: number }
 export interface Building { slots: number; queue: Job[] }
 export interface Works { target: string; startAt: number; seconds: number }
 export interface Order { id: number; items: Bag; coins: number; xp: number; availableAt: number }
+export interface Decor extends Cell { id: number; item: string }
 export interface GameState {
-  v: 1;
+  v: 2;
   lastAt: number;
   rng: number;
   coins: number;
@@ -32,6 +33,18 @@ export interface GameState {
   orders: Order[];
   nextOrder: number;
   stats: Bag;
+  /** Parcels of land the player owns. */
+  land: number[];
+  /** Top-left cell of every building and pen, including ones still being built. */
+  spots: Record<string, Cell>;
+  /** Cell of each plot, in the same order as `plots`. */
+  beds: Cell[];
+  /** Path style by cell number. */
+  paths: Record<string, string>;
+  /** Wild trees and rocks that have been removed, by position in the world's scenery list. */
+  cleared: number[];
+  decor: Decor[];
+  nextDecor: number;
 }
 
 export type Action =
@@ -43,11 +56,22 @@ export type Action =
   | { type: 'gather'; animal: string }
   | { type: 'deliver'; order: number }
   | { type: 'bin'; order: number }
-  | { type: 'build'; target: string }
+  | { type: 'build'; target: string; x?: number; z?: number }
+  | { type: 'move'; key: string; x: number; z: number }
+  | { type: 'path'; style: string | null; cells: number[] }
+  | { type: 'clear'; scenery: number }
+  | { type: 'decorate'; item: string; x: number; z: number }
+  | { type: 'store'; id: number }
+  | { type: 'land'; parcel: number }
   | { type: 'buyAnimal'; animal: string }
   | { type: 'buySlot'; building: string }
   | { type: 'sell'; item: string; count: number }
   | { type: 'rush'; kind: 'plot' | 'building' | 'works' | 'pen' | 'order'; id: string };
+
+export { canPlace, findSpot } from './land';
+import {
+  canClaim, canPlace, cellAt, cellNo, DECOR, findSpot, landCost, occupant, onOwnLand, permits, SCENERY, sizeOf, WORLD, type Cell,
+} from './land';
 
 /** A rule was not met. The message is safe to show to the player. */
 export class RuleError extends Error {}
@@ -160,12 +184,28 @@ function makeOrder(s: GameState, availableAt: number): Order {
   return { id: s.nextOrder++, items, coins, xp: Math.max(3, Math.round(coins * BALANCE.orderXpPerCoin)), availableAt };
 }
 
+/** New plots go beside the old field. Any that don't fit wait until there is room. */
+function addPlots(s: GameState) {
+  while (s.plots.length < FARMHOUSE[s.farmhouse - 1].plots) {
+    const f = WORLD.start.field, i = s.plots.length, home = { x: f.x + (i % f.cols), z: f.z + Math.floor(i / f.cols) };
+    const spot = canPlace(s, 1, home.x, home.z) ? home : findSpot(s, 1, s.beds[0] ?? home);
+    if (!spot) return;
+    s.plots.push(null);
+    s.beds.push(spot);
+    liftPaths(s, spot, 1);
+  }
+}
+function liftPaths(s: GameState, { x, z }: Cell, size: number) {
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) delete s.paths[cellNo(x + i, z + j)];
+}
+const whole = (...n: unknown[]) => n.every(v => Number.isInteger(v));
+
 function finishWorks(s: GameState, w: Works, at: number) {
   s.works = s.works.filter(x => x !== w);
   if (w.target === 'farmhouse') {
     s.farmhouse++;
     s.gems += BALANCE.gemsPerFarmhouse;
-    while (s.plots.length < FARMHOUSE[s.farmhouse - 1].plots) s.plots.push(null);
+    addPlots(s);
     gainXp(s, 10 * s.farmhouse, at);
   } else if (w.target === 'silo' || w.target === 'barn') {
     s[w.target]++;
@@ -192,15 +232,45 @@ export function settle(state: GameState, now: number): GameState {
   return s;
 }
 
+function startLayout(plots: number) {
+  const { land, spots, field, paths } = WORLD.start;
+  return {
+    land: [...land], spots: structuredClone(spots) as Record<string, Cell>,
+    beds: Array.from({ length: plots }, (_, i) => ({ x: field.x + (i % field.cols), z: field.z + Math.floor(i / field.cols) })),
+    paths: Object.fromEntries(paths.map(([x, z]) => [cellNo(x, z), 'plank'])), cleared: [], decor: [], nextDecor: 1,
+  };
+}
+
+/** Bring a save from an older version up to date. Farms from before free placement get the standard layout. */
+export function upgrade(raw: unknown): GameState {
+  const old = raw as { v: number };
+  if (old.v === 2) return raw as GameState;
+  if (old.v !== 1) throw new Error(`Unknown save version ${old.v}`);
+  const v1 = raw as Omit<GameState, 'v'>;
+  const s: GameState = { ...structuredClone(v1), v: 2, ...startLayout(v1.plots.length) };
+  for (const id of [...Object.keys(BUILDINGS), ...Object.keys(ANIMALS)]) {
+    if (s.spots[id] || !(s.buildings[id] || s.pens[id] || s.works.some(w => w.target === id))) continue;
+    const spot = findSpot(s, sizeOf(id), { x: 16, z: 11 }) ?? findSpot(s, sizeOf(id), { x: 16, z: 11 }, true);
+    if (spot) { s.spots[id] = spot; clearGround(s, spot, sizeOf(id)); }
+  }
+  return s;
+}
+/** Used by upgrade only: a building the player already owns must fit, even if a tree has to go. */
+function clearGround(s: GameState, { x, z }: Cell, size: number) {
+  WORLD.scenery.forEach((t, i) => { if (t.x >= x && t.x < x + size && t.z >= z && t.z < z + size && !s.cleared.includes(i)) s.cleared.push(i); });
+  liftPaths(s, { x, z }, size);
+}
+
 export function newGame(now: number, seed: number): GameState {
   const ripe = now - CROPS.wheat.seconds * 1000;
   const s: GameState = {
-    v: 1, lastAt: now, rng: seed >>> 0, coins: BALANCE.start.coins, gems: BALANCE.start.gems,
+    v: 2, lastAt: now, rng: seed >>> 0, coins: BALANCE.start.coins, gems: BALANCE.start.gems,
     level: 1, xp: 0, farmhouse: 1, silo: 1, barn: 1,
     plots: Array.from({ length: FARMHOUSE[0].plots }, () => ({ crop: 'wheat', startAt: ripe })),
     inv: {}, buildings: { feedMill: { slots: BALANCE.queue.start, queue: [] } },
     pens: { hen: Array(BALANCE.start.hens).fill(null) },
     works: [], orders: [], nextOrder: 1, stats: {},
+    ...startLayout(FARMHOUSE[0].plots),
   };
   // The first order is fixed so a new player meets the whole loop.
   const items = { egg: 2, wheat: 3 };
@@ -330,6 +400,14 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       const q = quote(s, a.target);
       need(!q.blocked, `${q.blocked}.`);
       need(s.works.length < builders(s), 'All your builders are busy.');
+      if (!s.spots[a.target] && a.target !== 'farmhouse') { // new building, so it needs somewhere to stand
+        const size = sizeOf(a.target);
+        const spot = a.x === undefined ? findSpot(s, size, { x: 16, z: 11 }) : { x: a.x, z: a.z as number };
+        need(spot, 'No room. Clear some space or claim more land.');
+        need(whole(spot.x, spot.z) && canPlace(s, size, spot.x, spot.z), 'It does not fit there.');
+        s.spots[a.target] = { x: spot.x, z: spot.z };
+        liftPaths(s, spot, size);
+      }
       pay(s, q.coins);
       s.works.push({ target: a.target, startAt: now, seconds: q.seconds });
       bump(s, `start:${a.target}`);
@@ -361,9 +439,78 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       bump(s, 'sell', a.count);
       break;
     }
+    case 'move': {
+      need(typeof a.key === 'string' && whole(a.x, a.z), 'That does not exist.');
+      const [kind, no] = a.key.split(':');
+      const item = no === undefined ? (Object.hasOwn(s.spots, kind) ? s.spots[kind] : undefined)
+        : kind === 'plot' ? (/^\d+$/.test(no) ? s.beds[Number(no)] : undefined)
+          : kind === 'decor' ? s.decor.find(d => String(d.id) === no) : undefined;
+      need(item, 'That does not exist.');
+      const size = no === undefined ? sizeOf(kind) : 1;
+      need(canPlace(s, size, a.x, a.z, a.key), 'It does not fit there.');
+      item.x = a.x; item.z = a.z;
+      liftPaths(s, item, size);
+      bump(s, 'move');
+      break;
+    }
+    case 'path': {
+      need(Array.isArray(a.cells) && a.cells.length > 0 && a.cells.length <= 64 && whole(...a.cells), 'Pick somewhere for the path.');
+      need(a.style === null || (typeof a.style === 'string' && Object.hasOwn(BALANCE.paths, a.style)), 'That does not exist.');
+      const cells = [...new Set(a.cells)];
+      if (a.style === null) {
+        const old = cells.filter(c => s.paths[c]);
+        need(old.length, 'There is no path there.');
+        for (const c of old) delete s.paths[c];
+      } else {
+        const fresh = cells.filter(c => { const q = cellAt(c); return onOwnLand(s, q.x, q.z) && !occupant(s, q.x, q.z) && s.paths[c] !== a.style; });
+        need(fresh.length, 'A path can\u2019t go there.');
+        pay(s, BALANCE.paths[a.style as keyof typeof BALANCE.paths] * fresh.length);
+        for (const c of fresh) s.paths[c] = a.style;
+        bump(s, 'path', fresh.length);
+      }
+      break;
+    }
+    case 'clear': {
+      const t = Number.isInteger(a.scenery) ? WORLD.scenery[a.scenery] : undefined;
+      need(t && !s.cleared.includes(a.scenery), 'That has gone.');
+      need(onOwnLand(s, t.x, t.z), 'Claim this land first.');
+      pay(s, SCENERY[t.s].coins);
+      s.cleared.push(a.scenery);
+      gainXp(s, SCENERY[t.s].xp, now);
+      bump(s, 'clear');
+      break;
+    }
+    case 'decorate': {
+      const d = def(DECOR, a.item);
+      need(whole(a.x, a.z) && canPlace(s, 1, a.x, a.z), 'It does not fit there.');
+      need(s.decor.length < 200, 'That is plenty of decorations.');
+      pay(s, d.coins);
+      s.decor.push({ id: s.nextDecor++, item: a.item, x: a.x, z: a.z });
+      liftPaths(s, a, 1);
+      bump(s, 'decorate');
+      break;
+    }
+    case 'store': {
+      const i = s.decor.findIndex(d => d.id === a.id);
+      need(i >= 0, 'That has gone.');
+      s.coins += Math.floor(DECOR[s.decor[i].item].coins * BALANCE.decorRefund);
+      s.decor.splice(i, 1);
+      break;
+    }
+    case 'land': {
+      need(Number.isInteger(a.parcel) && WORLD.names[a.parcel] !== undefined, 'That does not exist.');
+      need(!s.land.includes(a.parcel), 'You already own this land.');
+      need(canClaim(s, a.parcel), 'Claim land next to your own first.');
+      need(permits(s) > 0, 'You need a land permit. Level up to earn one.');
+      pay(s, landCost(s));
+      s.land.push(a.parcel);
+      bump(s, 'land');
+      break;
+    }
     case 'rush': rush(s, a.kind, a.id, now); break;
     default: need(false, 'Unknown action.');
   }
+  addPlots(s); // space may have opened up
   return s;
 }
 

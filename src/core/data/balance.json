@@ -8,5 +8,8 @@
   "storage": { "base": 40, "step": 20, "coins": 60, "coinsPower": 1.7, "seconds": 45, "maxPerFarmhouse": 2 },
   "queue": { "start": 2, "max": 5, "gems": [3, 6, 9] },
   "secondsPerGem": 300,
+  "landCoins": [0, 80, 200, 400, 700, 1100, 1600, 2300, 3200, 4500, 6000, 8000],
+  "paths": { "plank": 2, "stone": 4 },
+  "decorRefund": 0.5,
   "gemsPerLevel": 2, "gemsPerFarmhouse": 3
 }

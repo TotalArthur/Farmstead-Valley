@@ -7,11 +7,12 @@ import { currentGoal } from '@/client/goals';
 import { play } from '@/client/sound';
 import { asset, ui, useGame, useStatus, useUi, type Panel } from '@/client/ui';
 import { Icon } from './Bits';
+import { EditTray } from './EditTray';
 import { PanelView } from './Panels';
 
 export default function Game() {
   const stage = useRef<HTMLDivElement>(null);
-  const s = useGame(), status = useStatus(), { panel, seed } = useUi();
+  const s = useGame(), status = useStatus(), { panel, seed, edit } = useUi();
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const loaded = !!s;
 
@@ -39,7 +40,7 @@ export default function Game() {
   const goal = s && currentGoal(s);
   const go = (p: Panel) => { play('tap'); ui.open(p); };
   const ready = s ? s.orders.filter(o => o.availableAt <= game.now() && has(s, o.items)).length : 0;
-  const goalPanel = (t: string): Panel | null => (t === 'field' ? null : t === 'orders' ? { kind: 'orders' } : t === 'farmhouse' ? { kind: 'farmhouse' } : s?.buildings[t] ? { kind: 'building', id: t } : s?.pens[t] ? { kind: 'pen', id: t } : { kind: 'build' });
+  const goalPanel = (t: string): Panel | null => (t === 'field' || t === 'land' ? null : t === 'orders' ? { kind: 'orders' } : t === 'farmhouse' ? { kind: 'farmhouse' } : s?.buildings[t] ? { kind: 'building', id: t } : s?.pens[t] ? { kind: 'pen', id: t } : { kind: 'build' });
 
   return (
     <main className="app">
@@ -52,12 +53,14 @@ export default function Game() {
           <div className="pill small" aria-label="Free builders"><Icon id="builder" size={32} /><b>{builders(s) - s.works.length}/{builders(s)}</b></div>
           <button className="cog" aria-label="Settings" onClick={() => go({ kind: 'settings' })}><i /><i /><i /></button>
         </div>
-        {goal && !panel && <button className="goal" onClick={() => { const p = goalPanel(goal.target); if (p) go(p); }}><Icon id={goal.target === 'field' ? 'wheat' : goal.target === 'farmhouse' ? 'farmhouse1' : goal.target} size={34} />{goal.text}</button>}
-        {panel?.kind !== 'seeds' && panel?.kind !== 'plot' && <nav className="dock">
+        {goal && !panel && !edit && <button className="goal" onClick={() => { const p = goalPanel(goal.target); if (p) go(p); else { play('tap'); ui.look(goal.target); } }}><Icon id={goal.target === 'field' ? 'wheat' : goal.target === 'farmhouse' ? 'farmhouse1' : goal.target} size={34} />{goal.text}</button>}
+        {!edit && panel?.kind !== 'seeds' && panel?.kind !== 'plot' && <nav className="dock">
           <button onClick={() => go({ kind: 'build' })}><Icon id="build" size={56} /><span>Build</span></button>
           <button onClick={() => go({ kind: 'store', tab: 'silo' })}><Icon id="barnIcon" size={56} /><span>Storage</span></button>
+          <button onClick={() => { play('tap'); ui.edit({ tool: 'move' }); }}><Icon id="spade" size={56} /><span>Edit</span></button>
           <button className="main" onClick={() => go({ kind: 'orders' })}><Icon id="orders" size={64} /><span>Orders</span>{ready > 0 && <em aria-label={`${ready} ready`}>{ready}</em>}</button>
         </nav>}
+        {edit && <EditTray s={s} edit={edit} />}
         {panel && <PanelView key={panel.kind + ('id' in panel ? panel.id : '')} s={s} panel={panel} seed={seed} />}
       </> : <div className="splash"><img src={asset('icons/farmhouse1.webp')} alt="" width={220} /><h1>Farmstead Valley</h1>
         {status === 'error' ? <><p>{game.error}</p><button className="btn green" onClick={() => void game.start()}>Try again</button></> : <p>Opening the gate</p>}</div>}

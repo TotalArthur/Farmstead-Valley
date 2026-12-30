@@ -1,6 +1,6 @@
 # Farmstead Valley
 
-An island farming game for the browser by AWD Labs. Grow crops, feed animals, run production buildings, fill truck orders and upgrade the Farmhouse.
+An island farming game for the browser by AWD Labs. Grow crops, feed animals, run production buildings, fill truck orders, claim new land and lay the island out however you like.
 
 ![The farm](docs/farm.png)
 
@@ -27,12 +27,22 @@ Open http://localhost:3000. With no Firebase keys set, the farm is saved in your
 |---|---|
 | `src/core` | The rules. Pure functions, shared by browser and server. Balance lives in `src/core/data/*.json` |
 | `src/client` | Predicts actions at once, then syncs with the backend |
-| `src/game` | Phaser 4 scene and the island map (`layout.json`) |
+| `src/game` | Phaser 4 scene. `layout.json` holds the drawing scale, boats and sea rocks |
 | `src/ui` | React panels and HUD |
 | `functions` | One Cloud Function, `play`, the only thing allowed to change a cloud save |
 | `tools/art` | The art. Every model is code, rendered to sprites with a toon shader |
 
 The client sends what it wants to do, never what it has. The server runs the same rules with its own clock inside a transaction, so changing a device clock or editing a request gains nothing. Saves kept in the browser do not have that protection, since there is no server to ask.
+
+## Land and layout
+
+The island is a 32 by 32 grid split into 16 parcels. A new farm owns the middle four. Every level after the first earns one land permit, and the player picks which neighbouring parcel to spend it on. Prices are in `landCoins` in `balance.json`.
+
+Buildings, plots and decorations can stand on any free, level ground the player owns. Wild trees and rocks have to be cleared first. The rules for this are in `src/core/land.ts`, and the server checks them too.
+
+The map itself comes from `tools/world.mjs`, which writes `src/core/data/world.json`. Saves refer to its cells and scenery by number, so don't regenerate it once real players have farms.
+
+Saves carry a version number. `upgrade` in `engine.ts` brings older ones up to date.
 
 ## Balance
 
@@ -70,8 +80,8 @@ Models are in `tools/art/models.js` and the palette is in `tools/art/kit.js`. Re
 npm run art -- cow bakery
 ```
 
-Moving anything in `layout.json` needs `npm run art -- ground`, because static shadows are baked into the island.
+Changing `world.json` or `layout.json` needs `npm run art -- ground`, which redraws the island and the haze over locked land.
 
 ## Status
 
-Covers phase 0 and the phase 1 feature list from the build brief: 6 crops, 3 animals, 4 buildings, truck orders, Farmhouse levels 1 to 10, builders, storage, gems and an installable web app. Cloud saves are written and need a Firebase project to go live. Visits, trading and co-ops are phase 2. There are no loot boxes, energy limits or purchases.
+Covers phase 0 and the phase 1 feature list from the build brief: 6 crops, 3 animals, 4 buildings, truck orders, Farmhouse levels 1 to 10, builders, storage, gems, free placement, paths, decorations, land permits and an installable web app. Cloud saves are written and need a Firebase project to go live. Visits, trading and co-ops are phase 2. There are no loot boxes, energy limits or purchases.

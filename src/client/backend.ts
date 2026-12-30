@@ -1,4 +1,4 @@
-import { newGame } from '@/core/engine';
+import { newGame, upgrade } from '@/core/engine';
 import { applyBatch, type Batch, type Reply, type Save } from '@/core/protocol';
 
 export interface Backend {
@@ -17,7 +17,8 @@ export class LocalBackend implements Backend {
   constructor() {
     let save: Save | null = null;
     try { save = JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { /* storage blocked or corrupt */ }
-    this.save = save?.state?.v === 1 ? save : { state: newGame(Date.now(), (Math.random() * 2 ** 32) >>> 0), seq: 0, client: '' };
+    if (save) try { save = { ...save, state: upgrade(save.state) }; } catch { save = null; }
+    this.save = save ?? { state: newGame(Date.now(), (Math.random() * 2 ** 32) >>> 0), seq: 0, client: '' };
   }
   private store() { try { localStorage.setItem(KEY, JSON.stringify(this.save)); } catch { /* play on without saving */ } }
   async load(): Promise<Reply> { return { state: this.save.state, seq: this.save.seq, now: Date.now(), rejected: [] }; }
