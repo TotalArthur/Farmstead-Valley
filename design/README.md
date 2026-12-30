@@ -34,6 +34,7 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 - Tools pop up beside what was tapped, and are carried under the finger at 84px. Dragging does the work, tapping only chooses.
 - The Google button stays white with Google's own mark. Don't recolour it.
 - Interface shadows are hard and flat, like `lip-shadow`. Only an open panel gets a soft one, `panel-shadow`.
+- Every panel fits the screen and scrolls inside, with its title and X always in view. Long reads fill the whole screen, with lines no wider than 720px.
 - Corners are generous: `round-m` on buttons, `round-l` on rows and cells, `round-panel` on panels.
 - Anything tappable is at least `tap` in both directions.
 - One main action sits bottom right, within thumb reach. Counters sit top right and the level star top left.

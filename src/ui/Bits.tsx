@@ -32,21 +32,21 @@ export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: nu
   })}</ul>
 );
 
-export function Sheet({ title, icon, children, wide, onClose = () => ui.open(null) }: { title: string; icon?: string; children: ReactNode; wide?: boolean; onClose?: () => void }) {
+export function Sheet({ title, icon, children, wide, full, onClose = () => ui.open(null) }: { title: string; icon?: string; children: ReactNode; wide?: boolean; /** Fills the screen, for long reads. */ full?: boolean; onClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {
     const last = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    (ref.current?.querySelector<HTMLElement>('.full .body') ?? ref.current)?.focus(); // so the arrow keys scroll a long read
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && ref.current === [...document.querySelectorAll('[role=dialog]')].at(-1)) close.current(); }; // only the one on top
     addEventListener('keydown', key);
     return () => { removeEventListener('keydown', key); last?.focus?.(); };
   }, []);
   return (
-    <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className={full ? 'veil full' : 'veil'} onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={wide ? 'sheet wide' : 'sheet'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <header>{icon && <Icon id={icon} size={52} />}<h2>{title}</h2><button className="close" aria-label="Close" onClick={() => { play('tap'); onClose(); }} /></header>
-        <div className="body">{children}</div>
+        <div className="body" tabIndex={full ? -1 : undefined}>{children}</div>
       </div>
     </div>
   );
