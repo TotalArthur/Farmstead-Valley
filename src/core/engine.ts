@@ -4,7 +4,7 @@
  */
 import {
   ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, RECIPES, type Bag,
-  gemCost, orderCoins, orderSlots, sellPrice, storageCap, storageUpgrade, timeLeft, xpToNext,
+  gemCost, orderCoins, orderSlots, plotCost, sellPrice, storageCap, storageUpgrade, timeLeft, xpToNext,
 } from './config';
 
 export interface Planting { crop: string; startAt: number }
@@ -58,6 +58,8 @@ export type Action =
   | { type: 'bin'; order: number }
   | { type: 'build'; target: string; x?: number; z?: number }
   | { type: 'move'; key: string; x: number; z: number }
+  /** Dig a new plot. The Farmhouse level sets how many a farm can have. */
+  | { type: 'plot'; x: number; z: number }
   | { type: 'path'; style: string | null; cells: number[] }
   | { type: 'clear'; scenery: number }
   | { type: 'decorate'; item: string; x: number; z: number }
@@ -100,6 +102,8 @@ export const stored = (s: GameState, store: 'silo' | 'barn') =>
 export const room = (s: GameState, store: 'silo' | 'barn') => Math.max(0, storageCap(s[store]) - stored(s, store));
 export const builders = (s: GameState) => FARMHOUSE[s.farmhouse - 1].builders;
 export const has = (s: GameState, bag: Bag) => Object.entries(bag).every(([id, n]) => (s.inv[id] ?? 0) >= n);
+/** How many more plots the player may dig before the next Farmhouse level. */
+export const plotsLeft = (s: GameState) => Math.max(0, FARMHOUSE[s.farmhouse - 1].plots - s.plots.length);
 export const animalCap = (s: GameState, animal: string) => ANIMALS[animal].caps[s.farmhouse - 1];
 
 export interface Quote { coins: number; seconds: number; blocked: string | null }
@@ -184,17 +188,6 @@ function makeOrder(s: GameState, availableAt: number): Order {
   return { id: s.nextOrder++, items, coins, xp: Math.max(3, Math.round(coins * BALANCE.orderXpPerCoin)), availableAt };
 }
 
-/** New plots go beside the old field. Any that don't fit wait until there is room. */
-function addPlots(s: GameState) {
-  while (s.plots.length < FARMHOUSE[s.farmhouse - 1].plots) {
-    const f = WORLD.start.field, i = s.plots.length, home = { x: f.x + (i % f.cols), z: f.z + Math.floor(i / f.cols) };
-    const spot = canPlace(s, 1, home.x, home.z) ? home : findSpot(s, 1, s.beds[0] ?? home);
-    if (!spot) return;
-    s.plots.push(null);
-    s.beds.push(spot);
-    liftPaths(s, spot, 1);
-  }
-}
 function liftPaths(s: GameState, { x, z }: Cell, size: number) {
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) delete s.paths[cellNo(x + i, z + j)];
 }
@@ -205,7 +198,6 @@ function finishWorks(s: GameState, w: Works, at: number) {
   if (w.target === 'farmhouse') {
     s.farmhouse++;
     s.gems += BALANCE.gemsPerFarmhouse;
-    addPlots(s);
     gainXp(s, 10 * s.farmhouse, at);
   } else if (w.target === 'silo' || w.target === 'barn') {
     s[w.target]++;
@@ -460,6 +452,16 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       bump(s, 'move');
       break;
     }
+    case 'plot': {
+      need(plotsLeft(s) > 0, s.farmhouse < MAX_FARMHOUSE ? 'Upgrade the Farmhouse for more plots.' : 'That is all the plots a farm can have.');
+      need(whole(a.x, a.z) && canPlace(s, 1, a.x, a.z), 'It does not fit there.');
+      pay(s, plotCost(s.plots.length));
+      s.plots.push(null);
+      s.beds.push({ x: a.x, z: a.z });
+      liftPaths(s, a, 1);
+      bump(s, 'plot');
+      break;
+    }
     case 'path': {
       need(Array.isArray(a.cells) && a.cells.length > 0 && a.cells.length <= 64 && whole(...a.cells), 'Pick somewhere for the path.');
       need(a.style === null || (typeof a.style === 'string' && Object.hasOwn(BALANCE.paths, a.style)), 'That does not exist.');
@@ -517,7 +519,6 @@ export function act(state: GameState, a: Action, clock: number): GameState {
     case 'rush': rush(s, a.kind, a.id, now); break;
     default: need(false, 'Unknown action.');
   }
-  addPlots(s); // space may have opened up
   return s;
 }
 

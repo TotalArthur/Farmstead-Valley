@@ -61,6 +61,10 @@ Coins for an order, with quantity $n_i$ and base price $p_i$:
 
 $$C = 1.3\sum_{i=1}^{k} n_i\,p_i$$
 
+Coins for the next plot, once $k$ have been dug by hand and the first $f$ are free:
+
+$$C(k) = \begin{cases} 0 & k < f \\ c + d\,(k - f) & k \ge f \end{cases}$$
+
 ## Turn on cloud saves
 
 1. Create a Firebase project on the Blaze plan, then enable Anonymous, Email/Password and Google sign-in, and Firestore.
@@ -83,6 +87,8 @@ npm run art -- cow bakery
 ```
 
 Each model is centred on the squares it takes up, and `npm run art` stops with an error if one covers ground outside them. Footprint sizes come from `sizeOf` in `src/core/land.ts`.
+
+The city over the bridge is in `tools/art/city.js` and its place is in `layout.json`. Redraw it with `npm run art -- city`.
 
 Changing `world.json` or `layout.json` needs `npm run art -- ground`, which redraws the island and the haze over locked land.
 

@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import layout from './layout.json';
 import { ANIMALS, BUILDINGS, CROPS, RECIPES, timeLeft } from '@/core/config';
-import { animalReady, has, isRipe, jobDone, type Action, type GameState } from '@/core/engine';
+import { animalReady, has, isRipe, jobDone, plotsLeft, type Action, type GameState } from '@/core/engine';
 import {
   canClaim, canPlace, cellAt, cellNo, isRoad, landCost, landOpen, levelAt, occupant, onOwnLand, PARCELS, parcelCentre, parcelOf, permits, SCENERY, sizeOf, WIDTH, WORLD, type Cell,
 } from '@/core/land';
 import { game } from '@/client/game';
+import { levelOf, look } from '@/client/looks';
+import { prefs, sharpness } from '@/client/prefs';
 import { play } from '@/client/sound';
 import { evening } from './evening';
 import { BASE, clock, file, ui, type Box, type Edit } from '@/client/ui';
@@ -20,12 +22,13 @@ type Mode = 'pan' | 'hand' | 'carry' | 'path' | 'lift';
 
 const { heights, tileW, tileH } = layout;
 const SHADOW = 0xa999c7, SEA = 0x00c49a, HAZE = 0x2a7f8a, FAR = 0x86bdb8;
-const D = { sea: -100, ground: -50, path: -40, bedShadow: -30, bed: -29, shadow: -28, haze: -25, grid: -20, mark: 8000, bubble: 9000, fx: 9500 };
+const D = { sea: -100, ground: -50, path: -40, bedShadow: -30, bed: -29, shadow: -28, haze: -25, border: -24, grid: -20, city: 3200, cloud: 3300, mark: 8000, bubble: 9000, fx: 9500 };
 const OWN_ICONS = ['wheat', 'corn', 'carrot', 'sugarcane', 'tomato', 'pineapple', 'coin', 'xp', 'gem', 'builder', 'land'];
 const ROTATE = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] } as const;
 /** How far from the middle of the pen each animal can go before its nose is through the fence. */
 const ROAM: Record<string, number> = { hen: 0.98, cow: 0.68, pig: 0.78 };
-const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CREAM = 0xfff4dc, GOLD = 0xf8d24a, FITS = 0xf4ffd0;
+const reduced = () => prefs.get().calm;
 const heightAt = (x: number, z: number) => heights[levelAt(Math.floor(x), Math.floor(z))];
 const isPen = (id: string) => Object.hasOwn(ANIMALS, id);
 
@@ -39,6 +42,16 @@ export class FarmScene extends Phaser.Scene {
   private mainland: Img[] = [];
   /** The small island a new player sees. Gone once the rest is on show. */
   private home: Img | null = null;
+  /** The city over the bridge, and the clouds that hide its far side. */
+  private city: Img[] = [];
+  /** Clouds at the end of the bridge until the rest of the map opens. */
+  private hideaway: Img[] = [];
+  private borders!: Phaser.GameObjects.Graphics;
+  private bordersFor = '';
+  private hoverAt = 0;
+  private idling: Phaser.Tweens.Tween[] = [];
+  private sharp = sharpness();
+  private view = { w: 0, h: 0 };
   private levelled = { at: 0, seen: false };
   private waves: Phaser.GameObjects.TileSprite[] = [];
   private truck!: { img: Img; shadow: Img };
@@ -67,6 +80,8 @@ export class FarmScene extends Phaser.Scene {
     this.load.json('spritesInfo', file('sprites.json'));
     for (let i = 0; i < 4; i++) this.load.image(`ground${i}`, file(`ground${i}.webp`));
     this.load.image('home', file('home.webp'));
+    this.load.json('cityInfo', file('city.json'));
+    for (const c of ['city', 'cityFront']) this.load.image(c, file(`${c}.webp`));
     this.load.atlas('land', file('land.webp'), file('land.json'));
     this.load.json('landInfo', file('land.json'));
     this.load.image('water', file('water.webp'));
@@ -84,12 +99,14 @@ export class FarmScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(SEA);
 
     for (const [scale, color, alpha] of [[3.1, 0x00bb95, 0.75], [1.45, 0x4fdcb6, 0.62]] as const)
-      this.waves.push(this.add.tileSprite(g.w / 2, g.h / 2, g.w + 5200, g.h + 5200, 'water').setTileScale(scale, scale * 0.6).setTint(color).setAlpha(alpha).setDepth(D.sea));
+      this.waves.push(this.add.tileSprite(g.w / 2, g.h / 2, g.w + 7000, g.h + 5200, 'water').setTileScale(scale, scale * 0.6).setTint(color).setAlpha(alpha).setDepth(D.sea));
     g.chunks.forEach((c, i) => this.mainland.push(this.add.image(c.x, c.y, `ground${i}`).setOrigin(0).setDepth(D.ground).setVisible(false)));
+    this.addCity();
     this.home = this.add.image(g.home.x, g.home.y, 'home').setOrigin(0).setDepth(D.ground + 1);
     for (let i = 0; i < PARCELS; i++) { const c = cuts[`parcel${i}`].at; this.haze.push(this.add.image(c.x, c.y, 'land', `parcel${i}`).setOrigin(0).setScale(2).setTint(HAZE).setAlpha(0.5).setDepth(D.haze).setVisible(false)); }
-    for (const b of layout.boats) { const img = this.sprite('boat', b.x, b.z); this.tweens.add({ targets: img, y: img.y + 5, angle: 1.5, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); }
+    for (const b of layout.boats) { const img = this.sprite('boat', b.x, b.z); this.idle({ targets: img, y: img.y + 5, angle: 1.5, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); }
     this.truck = { img: this.sprite('truck_s', 0, 0), shadow: this.shadow('truck_s', 0, 0) };
+    this.borders = this.add.graphics().setDepth(D.border);
     this.grid = this.add.graphics().setDepth(D.grid).setVisible(false);
     this.mark = this.add.graphics().setDepth(D.mark).setAlpha(0.75);
 
@@ -101,18 +118,43 @@ export class FarmScene extends Phaser.Scene {
     this.input.on('pointerup', this.up, this);
     this.input.on('pointerupoutside', () => { this.gesture = null; });
     this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => this.zoomAt(p.x, p.y, Math.exp(-dy * 0.0012)));
-    this.scale.on('resize', () => this.clampCamera());
+    this.input.on('gameout', () => this.hover(null));
+    this.scale.on('resize', () => this.refit());
     const cam = this.cameras.main;
+    this.view = { w: this.scale.width, h: this.scale.height };
     cam.setZoom(this.zoomRange().start);
     const c = this.iso(15, 14, heights[1]);
     cam.centerOn(c.x, c.y);
     this.clampCamera();
 
-    this.off.push(game.onAction((a, before, after) => this.react(a, before, after)), game.subscribe(() => this.sync()), ui.subscribe(() => { if (!ui.get().hand) this.handAt = null; this.sync(); }), ui.onUse((x, y) => this.reach({ x: x / this.scale.zoom, y: y / this.scale.zoom })), ui.onLook(t => this.look(t)), ui.onFind(t => this.find(t)));
+    this.off.push(game.onAction((a, before, after) => this.react(a, before, after)), game.subscribe(() => this.sync()), ui.subscribe(() => { if (!ui.get().hand) this.handAt = null; this.sync(); }), ui.onUse((x, y) => this.reach({ x: x / this.scale.zoom, y: y / this.scale.zoom })), ui.onLook(t => this.look(t)), ui.onFind(t => this.find(t)), prefs.subscribe(() => this.settled()));
     this.events.once('shutdown', () => this.off.forEach(f => f()));
     this.events.once('destroy', () => this.off.forEach(f => f()));
     this.sync();
     if (!game.live) this.startShow();
+  }
+
+  private addCity() {
+    const at = this.cache.json.get('cityInfo') as Record<string, Point>, { clouds, hideaway } = layout.city;
+    const show = (o: Img) => { this.city.push(o.setVisible(false)); return o; };
+    show(this.add.image(at.city.x, at.city.y, 'city').setOrigin(0).setDepth(D.ground));
+    show(this.add.image(at.cityFront.x, at.cityFront.y, 'cityFront').setOrigin(0).setDepth(D.city));
+    const cloud = ([x, z, size]: number[], i: number) => {
+      const p = this.iso(x, z, heights[1]), img = this.setFrame(this.add.image(p.x, p.y, 's', 'cloud1'), i % 2 ? 'cloud2' : 'cloud1').setScale(size).setFlipX(i % 3 === 1).setDepth(D.cloud + z);
+      this.idle({ targets: img, x: p.x + 26, duration: 5200 + ((i * 733) % 2600), yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: (i * 419) % 2000 });
+      return img;
+    };
+    clouds.forEach((c, i) => show(cloud(c, i)));
+    this.hideaway = hideaway.map(cloud);
+  }
+  /** Movement that never ends. It holds still while the player wants less of it. */
+  private idle(config: Phaser.Types.Tweens.TweenBuilderConfig) { const t = this.tweens.add(config); this.idling.push(t); if (reduced()) t.pause(); }
+  /** A setting changed. */
+  private settled() {
+    this.idling = this.idling.filter(t => !t.isDestroyed());
+    for (const t of this.idling) if (reduced()) t.pause(); else t.resume();
+    this.bordersFor = '';
+    this.sync();
   }
 
   // ---------- placing things ----------
@@ -137,7 +179,7 @@ export class FarmScene extends Phaser.Scene {
       t = { main: this.add.image(p.x, p.y, 's'), frame: '', x, z, live: true, tint: 0xffffff };
       if (o.shadow !== null) t.shadow = this.add.image(p.x, p.y, 's').setTint(SHADOW).setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(o.shadow ?? D.shadow);
       this.things.set(key, t);
-      if (frame.startsWith('palm') && !reduced()) this.tweens.add({ targets: t.main, angle: { from: -0.9, to: 0.9 }, duration: 2300 + ((x * 137) % 900), yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: (z * 211) % 1500 });
+      if (frame.startsWith('palm')) this.idle({ targets: t.main, angle: { from: -0.9, to: 0.9 }, duration: 2300 + ((x * 137) % 900), yoyo: true, repeat: -1, ease: 'Sine.inOut', delay: (z * 211) % 1500 });
     }
     t.live = true;
     if (t.frame !== frame) {
@@ -173,12 +215,12 @@ export class FarmScene extends Phaser.Scene {
   }
 
   /** Bubbles stay big enough to read and tap when the view is zoomed right out. */
-  private bubbleScale() { return Math.max(1, (0.46 * Math.min(devicePixelRatio || 1, 2.5)) / this.cameras.main.zoom); }
+  private bubbleScale() { return Math.max(1, (0.46 * sharpness()) / this.cameras.main.zoom); }
   private bubble(id: string, x: number, y: number, icon: string, label = '') {
     let b = this.bubbles[id];
     if (!b) {
       const img = this.add.image(0, -66, icon).setDisplaySize(62, 62);
-      const text = this.add.text(0, 4, '', { fontFamily: '"Baloo 2 Variable", sans-serif', fontSize: '30px', fontStyle: '800', color: '#fff4dc', stroke: '#5b4052', strokeThickness: 8 }).setOrigin(0.5, 0);
+      const text = this.add.text(0, 4, '', { fontFamily: '"Baloo 2 Variable", sans-serif', fontSize: '30px', fontStyle: '800', color: '#fff4dc', stroke: '#5b4052', strokeThickness: 8, align: 'center', lineSpacing: -12 }).setOrigin(0.5, 0);
       b = this.bubbles[id] = { box: this.add.container(x, y, [this.add.image(0, 0, 'bubble').setOrigin(0.5, 1), img, text]).setDepth(D.bubble), icon: img, label: text, y };
     }
     b.box.setVisible(true).setPosition(x, b.box.y).setScale(this.bubbleScale());
@@ -221,7 +263,7 @@ export class FarmScene extends Phaser.Scene {
       const { x, z } = this.centre(s, id)!;
       if (id === 'orders') { this.put(id, 'board', x - 0.68, z - 0.1); if (!this.driving) this.parkTruck(x, z); }
       else if (isPen(id) && s.pens[id]) this.syncPen(id, s, x, z);
-      else this.put(id, id === 'farmhouse' ? `farmhouse${s.farmhouse < 4 ? 1 : s.farmhouse < 8 ? 2 : 3}` : s.buildings[id] || id === 'barn' || id === 'silo' ? id : isPen(id) ? 'site3' : 'site', x, z, { pop: !first });
+      else this.put(id, levelOf(s, id) ? look(id, levelOf(s, id)) : s.buildings[id] ? id : isPen(id) ? 'site3' : 'site', x, z, { pop: !first });
     }
     if (edit?.tool === 'place') { const n = sizeOf(edit.target) / 2; this.put('ghost', isPen(edit.target) ? `${edit.target}Back` : edit.target, edit.x + n, edit.z + n).main.setAlpha(0.85); if (isPen(edit.target)) this.put('ghost:front', `${edit.target}Front`, edit.x + n, edit.z + n, { bias: 1 }).main.setAlpha(0.85); }
     for (const [key, t] of this.things) if (!t.live) {
@@ -236,6 +278,7 @@ export class FarmScene extends Phaser.Scene {
       const { key, size, x, z } = this.carry, t = this.things.get(key), tint = canPlace(s, size, x, z, key) ? 0xffffff : 0xff9a8c;
       if (t && t.tint !== tint) { t.tint = tint; t.main.setTint(tint); }
     }
+    this.syncBorders(s, !!edit);
     this.syncMarks(s, edit);
     this.syncBubbles(s, now, !!edit || !game.live);
   }
@@ -250,10 +293,14 @@ export class FarmScene extends Phaser.Scene {
   private reveal(s: GameState, first: boolean) {
     const old = this.home!, haze = this.haze.filter((_, i) => !s.land.includes(i));
     this.home = null;
-    for (const o of [...this.mainland, ...haze]) o.setVisible(true);
+    for (const o of [...this.mainland, ...haze, ...this.city]) o.setVisible(true);
+    const fog = this.hideaway;
+    this.hideaway = [];
+    if (first || reduced()) fog.forEach(o => o.destroy());
+    else for (const o of fog) { this.tweens.killTweensOf(o); this.tweens.add({ targets: o, alpha: 0, x: o.x - 240, duration: 1600, ease: 'Sine.in', onComplete: () => o.destroy() }); }
     const drop = () => { old.destroy(); this.textures.remove('home'); };
     if (first || reduced()) { drop(); this.zoomAt(this.scale.width / 2, this.scale.height / 2, 1); return; }
-    this.tweens.add({ targets: this.mainland, alpha: { from: 0, to: 1 }, duration: 1100 });
+    this.tweens.add({ targets: [...this.mainland, ...this.city], alpha: { from: 0, to: 1 }, duration: 1100 });
     this.tweens.add({ targets: haze, alpha: { from: 0, to: 0.5 }, duration: 1100 });
     this.tweens.add({ targets: old, alpha: 0, delay: 1100, duration: 300, onComplete: drop });
   }
@@ -272,6 +319,39 @@ export class FarmScene extends Phaser.Scene {
     const h = heights[levelAt(x, z)], p = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => { const q = this.iso(x + i, z + j, h); return new Phaser.Math.Vector2(q.x, q.y); });
     g.fillPoints(p, true); g.strokePoints(p, true, true);
   }
+  /** Every bit of land that isn't yours gets an outline, so it is clear what each flag stands for. The one being looked at is filled in. */
+  private syncBorders(s: GameState, editing: boolean) {
+    const { panel, hover } = ui.get(), picked = panel?.kind === 'land' ? panel.parcel : hover?.startsWith('land:') ? Number(hover.slice(5)) : -1;
+    const key = this.home || editing || !game.live ? 'off' : `${s.land.join()} ${picked} ${permits(s) > 0} ${prefs.get().borders}`;
+    if (this.bordersFor === key) return;
+    this.bordersFor = key;
+    const g = this.borders.clear();
+    if (key === 'off') return;
+    const order = Array.from({ length: PARCELS }, (_, i) => i).filter(i => !s.land.includes(i) && (prefs.get().borders || i === picked)).sort((a, b) => +(a === picked) - +(b === picked));
+    for (const n of order) {
+      const open = canClaim(s, n) && permits(s) > 0, on = n === picked, p = WORLD.parcel, x0 = (n % WORLD.columns) * p, z0 = Math.floor(n / WORLD.columns) * p, end = n >= PARCELS - WORLD.columns ? WORLD.map.length : z0 + p;
+      const mine = (x: number, z: number) => x >= x0 && x < x0 + p && z >= z0 && z < Math.min(end, z0 + p) && levelAt(x, z) > 0;
+      if (on) g.fillStyle(FITS, 0.42);
+      const lines: Phaser.Math.Vector2[][] = [];
+      for (let z = z0; z < z0 + p; z++) for (let x = x0; x < x0 + p; x++) {
+        if (!mine(x, z)) continue;
+        const h = heights[levelAt(x, z)], at = (i: number, j: number) => { const q = this.iso(x + i, z + j, h); return new Phaser.Math.Vector2(q.x, q.y); }, IN = 0.07;
+        if (on) g.fillPoints([at(0, 0), at(1, 0), at(1, 1), at(0, 1)], true);
+        for (const [dx, dz] of Object.values(ROTATE)) {
+          if (mine(x + dx, z + dz)) continue;
+          // Each side stops short at an outer corner and reaches a little further at an inner one, so the line joins up.
+          const [ax, az] = [Math.abs(dz), Math.abs(dx)], reach = (way: number) => (!mine(x + ax * way, z + az * way) ? 0.5 - IN : mine(x + ax * way + dx, z + az * way + dz) ? 0.5 + IN : 0.5);
+          const top = dx + dz > 0 ? Math.max(h, heights[levelAt(x + dx, z + dz)]) : h; // a hill in front hides the ground, so follow its rim
+          const spot = (t: number) => { const q = this.iso(x + 0.5 + dx * (0.5 - IN) + ax * t, z + 0.5 + dz * (0.5 - IN) + az * t, top); return new Phaser.Math.Vector2(q.x, q.y); };
+          lines.push([spot(-reach(-1)), spot(reach(1))]);
+        }
+      }
+      for (const [width, color, alpha] of on ? [[16, 0x54384c, 0.35], [10, GOLD, 1]] : open ? [[6, CREAM, 0.9]] : [[4, CREAM, 0.4]]) {
+        g.lineStyle(width, color, alpha);
+        for (const l of lines) g.strokePoints(l);
+      }
+    }
+  }
   /** Grid while editing, and the green or red footprint under whatever is being placed. */
   private syncMarks(s: GameState, edit: Edit | null) {
     this.grid.setVisible(!!edit);
@@ -283,13 +363,18 @@ export class FarmScene extends Phaser.Scene {
     this.mark.clear();
     const c = this.carry, held: (Cell & { size: number; key?: string }) | null = c && c.key !== 'ghost' ? c : edit?.tool === 'place' ? { x: edit.x, z: edit.z, size: sizeOf(edit.target) } : null;
     if (held) {
-      const ok = canPlace(s, held.size, held.x, held.z, held.key), color = ok ? 0xf4ffd0 : 0xe2564b;
+      const ok = canPlace(s, held.size, held.x, held.z, held.key), color = ok ? FITS : 0xe2564b;
       this.mark.fillStyle(color, 0.55).lineStyle(4, ok ? 0x528c3a : 0x9f2c2c, 1);
       for (let j = 0; j < held.size; j++) for (let i = 0; i < held.size; i++) this.diamond(this.mark, held.x + i, held.z + j);
     }
     if (ui.get().hand?.tool === 'seed') { // light up every plot that could take a seed
       this.mark.fillStyle(0xf4ffd0, 0.4).lineStyle(4, 0xfff4dc, 0.9);
       s.beds.forEach((b, i) => { if (!s.plots[i]) this.diamond(this.mark, b.x, b.z); });
+    }
+    if (edit?.tool === 'plot') { // squares next to the field you already have, as a nudge
+      this.mark.fillStyle(FITS, 0.45).lineStyle(4, CREAM, 0.9);
+      const seen = new Set<number>();
+      for (const b of s.beds) for (const [dx, dz] of Object.values(ROTATE)) { const x = b.x + dx, z = b.z + dz, no = cellNo(x, z); if (!seen.has(no) && !s.paths[no] && canPlace(s, 1, x, z)) { seen.add(no); this.diamond(this.mark, x, z); } }
     }
     if (edit?.tool === 'remove' && edit.key) {
       const t = this.things.get(edit.key);
@@ -311,7 +396,7 @@ export class FarmScene extends Phaser.Scene {
           if (pen.includes(null) && !pen.some(f => animalReady(id, f, now)) && ui.get().hand?.id !== id) show(id, at.x, top, `i_${d.feed}`);
         } else if (id === 'orders' && s.orders.some(o => o.availableAt <= now && has(s, o.items))) show(id, img.x, top, 'i_coin');
       }
-      if (!this.home && permits(s) > 0) for (let i = 0; i < PARCELS; i++) if (canClaim(s, i)) { const c = parcelCentre(i), p = this.iso(c.x, c.z, heights[1]), cost = landCost(s); show(`land:${i}`, p.x, p.y, 'i_land', cost ? String(cost) : 'Free'); }
+      if (!this.home && permits(s) > 0) for (let i = 0; i < PARCELS; i++) if (canClaim(s, i)) { const c = parcelCentre(i), p = this.iso(c.x, c.z, heights[1]), cost = landCost(s); show(`land:${i}`, p.x, p.y, 'i_land', `${WORLD.names[i]}\n${cost ? `${cost} coins` : 'Free'}`); }
     }
     for (const [id, b] of Object.entries(this.bubbles)) if (!shown.has(id)) b.box.setVisible(false);
   }
@@ -410,7 +495,7 @@ export class FarmScene extends Phaser.Scene {
     if (a.type === 'craft') { this.popThing(RECIPES[a.recipe].building); play('tap'); }
     if (a.type === 'build') play('build');
     if (a.type === 'sell') play('coins');
-    if (a.type === 'move' || a.type === 'decorate' || a.type === 'store' || a.type === 'path') play('plant');
+    if (a.type === 'move' || a.type === 'plot' || a.type === 'decorate' || a.type === 'store' || a.type === 'path') play('plant');
     if (a.type === 'clear') { const t = WORLD.scenery[a.scenery], p = this.iso(t.x + 0.5, t.z + 0.5); play('build'); this.fly(p.x, p.y - 40, 'xp', '+' + (SCENERY[t.s].xp)); }
     if (a.type === 'land') { play('level'); const c = parcelCentre(a.parcel); this.panTo(c.x, c.z); }
     if (a.type === 'deliver') {
@@ -421,6 +506,7 @@ export class FarmScene extends Phaser.Scene {
   }
   private popThing(key: string) { const t = this.things.get(key); if (t && !t.frame.startsWith('palm')) this.pop(t.main, 0.05); } // palms are busy swaying
   private look(target: string) {
+    if (target === 'plots') target = 'field';
     const s = game.state, cam = this.cameras.main;
     if (!s) return;
     if (target === 'land') { // step back until every flag is in view
@@ -435,6 +521,10 @@ export class FarmScene extends Phaser.Scene {
   }
   /** Where the field or a building is on the page, for the walkthrough's spotlight. */
   private find(target: string): Box | null {
+    if (target.startsWith('land:')) { // the middle of a parcel, or its flag
+      const c = parcelCentre(Number(target.slice(5))), p = this.iso(c.x, c.z, heights[1]), v = this.cameras.main.worldView, z = this.cameras.main.zoom * this.scale.zoom, flag = this.bubbles[target]?.box.visible ? 108 * this.bubbleScale() : 0;
+      return { x: (p.x - v.x) * z, y: (p.y - flag - v.y) * z, w: 0, h: flag * z };
+    }
     const s = game.state, keys = target === 'field' ? s?.plots.map((_, i) => `plot:${i}`) : [target, `${target}:front`], view = this.cameras.main.worldView, k = this.cameras.main.zoom * this.scale.zoom;
     const b = (keys ?? []).flatMap(id => this.things.get(id)?.main.getBounds() ?? []);
     if (!b.length) return null;
@@ -442,6 +532,8 @@ export class FarmScene extends Phaser.Scene {
     return { x: (x - view.x) * k, y: (y - view.y) * k, w: (right - x) * k, h: (bottom - y) * k };
   }
   private panTo(x: number, z: number) { const p = this.iso(x, z, heights[1]); this.cameras.main.pan(p.x, p.y, 700, 'Sine.easeInOut'); }
+
+  private cityAt(p: Point) { const w = this.cameras.main.getWorldPoint(p.x, p.y), a = (w.x - this.origin.x) / (tileW / 2), b = (w.y - this.origin.y + heights[1] * layout.pxPerUnitY) / (tileH / 2), { x, z, map } = layout.city; return !this.home && (map[Math.floor((b - a) / 2) - z]?.[Math.floor((a + b) / 2) - x] ?? '.') !== '.'; }
 
   private parkTruck(x: number, z: number) { this.setTruck('truck_s'); this.truckAt(x + 0.42, z + 0.15); }
   private setTruck(name: string) { if (this.truck.img.frame.name !== name) { this.setFrame(this.truck.img, name); this.setFrame(this.truck.shadow, `${name}_shadow`); } }
@@ -469,7 +561,7 @@ export class FarmScene extends Phaser.Scene {
     }
     const cells: Cell[] = [];
     for (let n: number | undefined = goal; n !== undefined; n = back.get(n)) cells.unshift(cellAt(n));
-    return [...cells.map(c => ({ x: c.x + 0.5, z: c.z + 0.5 })), { x: WORLD.road.x + 0.5, z: WORLD.road.exit }];
+    return [...cells.map(c => ({ x: c.x + 0.5, z: c.z + 0.5 })), { x: WORLD.road.x + 0.5, z: this.home ? layout.city.bridge[0] + 1.6 : layout.city.exit }];
   }
   private drive() {
     if (this.driving || !game.state) return;
@@ -492,7 +584,7 @@ export class FarmScene extends Phaser.Scene {
       targets: at, onComplete: () => { this.driving = false; this.truck.img.setAlpha(1); this.truck.shadow.setAlpha(1); this.sync(); },
       tweens: [
         { d: total, duration: total * 330, ease: 'Sine.inOut', delay: 350, onUpdate: () => move(true) },
-        { d: 0, duration: total * 330, ease: 'Sine.inOut', delay: 3500, onUpdate: () => move(false) },
+        { d: 0, duration: total * 330, ease: 'Sine.inOut', delay: 2500, onUpdate: () => move(false) },
       ],
     });
   }
@@ -620,8 +712,10 @@ export class FarmScene extends Phaser.Scene {
       return;
     }
     const g = this.gesture;
+    if (!p.isDown && !p.wasTouch) this.hover(p);
     if (!g || !p.isDown) return;
-    if (!g.moved && Phaser.Math.Distance.Between(p.x, p.y, g.x, g.y) > 9 * devicePixelRatio) g.moved = true;
+    if (ui.get().hover) ui.set({ hover: null });
+    if (!g.moved && Phaser.Math.Distance.Between(p.x, p.y, g.x, g.y) > 9 * sharpness()) g.moved = true;
     const fromX = g.lastX, fromY = g.lastY;
     g.lastX = p.x; g.lastY = p.y;
     if (g.mode !== 'pan') { // fill gaps between move events on a fast swipe
@@ -635,6 +729,22 @@ export class FarmScene extends Phaser.Scene {
     this.glide.set(dx, dy);
     this.lastPan = this.time.now;
     this.clampCamera();
+  }
+  /** Works out what the mouse is resting on. A finger never gets here. */
+  private hover(p: Point | null) {
+    if (p && this.time.now - this.hoverAt < 50) return;
+    this.hoverAt = this.time.now;
+    const s = game.state, { panel, hand, edit, hover } = ui.get();
+    let key: string | null = null;
+    if (p && s && game.live && !hand && !edit && (!panel || panel.kind === 'land')) {
+      const c = this.cellUnder(p), parcel = c ? parcelOf(c.x, c.z) : -1, on = this.pick(p), bed = this.plotUnder(p);
+      if (!this.home && parcel >= 0 && !s.land.includes(parcel)) key = `land:${parcel}`;
+      else if (on && s.spots[on]) key = on;
+      else if (bed >= 0) key = `plot:${bed}`;
+      else { const w = this.cameras.main.getWorldPoint(p.x, p.y); if (this.truck.img.getBounds().contains(w.x, w.y) && !this.driving) key = 'orders'; }
+      this.input.setDefaultCursor(key || this.cityAt(p) ? 'pointer' : 'default');
+    }
+    if (key !== hover) ui.set({ hover: key });
   }
   private up(p: Phaser.Input.Pointer) {
     const g = this.gesture, k = this.carry;
@@ -656,6 +766,7 @@ export class FarmScene extends Phaser.Scene {
   private editTap(edit: Edit, p: Point) {
     const s = game.state!, c = this.cellUnder(p), key = this.pick(p);
     if (edit.tool === 'place' && c) { const o = Math.floor((sizeOf(edit.target) - 1) / 2); ui.set({ edit: { ...edit, x: c.x - o, z: c.z - o } }); return; }
+    if (edit.tool === 'plot' && c) { if (game.dispatch({ type: 'plot', x: c.x, z: c.z }) && !plotsLeft(game.state!)) ui.edit(null); return; }
     if (edit.tool === 'decor' && c) { game.dispatch({ type: 'decorate', item: edit.item, x: c.x, z: c.z }); return; }
     if (edit.tool === 'path') return game.notice('Paths go on empty ground you own.');
     if (edit.tool === 'move' && key?.startsWith('scenery:')) return game.notice('Wild trees and rocks stay put. Use Remove to clear them.');
@@ -670,7 +781,7 @@ export class FarmScene extends Phaser.Scene {
     const s = game.state;
     if (!s) return;
     const w = this.cameras.main.getWorldPoint(p.x, p.y), k = this.bubbleScale();
-    for (const [id, b] of Object.entries(this.bubbles)) if (b.box.visible && Math.abs(w.x - b.box.x) < 52 * k && w.y < b.box.y + 34 * k && w.y > b.box.y - 108 * k) return id.startsWith('land:') ? ui.open({ kind: 'land', parcel: Number(id.slice(5)) }) : this.tapSite(id, s);
+    for (const [id, b] of Object.entries(this.bubbles)) if (b.box.visible && Math.abs(w.x - b.box.x) < 52 * k && w.y < b.box.y + (id.startsWith('land:') ? 66 : 34) * k && w.y > b.box.y - 108 * k) return id.startsWith('land:') ? ui.open({ kind: 'land', parcel: Number(id.slice(5)) }) : this.tapSite(id, s);
     for (const [id, herd] of Object.entries(this.herds)) if (s.pens[id] && herd.some(a => a.pip.visible && Math.abs(w.x - a.pip.x) < 52 * a.pip.scale && w.y < a.pip.y + 10 && w.y > a.pip.y - 108 * a.pip.scale)) return this.tapSite(id, s);
     const c = this.cellUnder(p), parcel = c ? parcelOf(c.x, c.z) : -1;
     if (!this.home && parcel >= 0 && !s.land.includes(parcel)) { play('tap'); return ui.open({ kind: 'land', parcel }); }
@@ -681,6 +792,7 @@ export class FarmScene extends Phaser.Scene {
     if (key?.startsWith('scenery:') || key?.startsWith('decor:')) this.popThing(key);
     if (Phaser.Geom.Rectangle.Contains(this.truck.img.getBounds(), w.x, w.y)) return this.tapSite('orders', s);
     ui.open(null);
+    if (this.cityAt(p)) { play('tap'); game.notice('That is the city. Trading with other farmers is still being built.'); }
   }
   private tapSite(id: string, s: GameState) {
     const now = game.now();
@@ -701,8 +813,17 @@ export class FarmScene extends Phaser.Scene {
   }
 
   // ---------- camera ----------
+  /** The screen changed size or sharpness. Keep looking at the same spot from the same height. */
+  private refit() {
+    const cam = this.cameras.main, { width, height } = this.scale, k = sharpness() / this.sharp;
+    cam.scrollX += (this.view.w - width) / 2; cam.scrollY += (this.view.h - height) / 2;
+    this.view = { w: width, h: height };
+    this.sharp *= k;
+    cam.setZoom(cam.zoom * k);
+    this.clampCamera();
+  }
   private zoomRange() {
-    const { width, height } = this.scale, dpr = Math.min(devicePixelRatio || 1, 2.5);
+    const { width, height } = this.scale, dpr = sharpness();
     const min = Math.max(width / (this.origin.w + 500), Math.min(height / (this.origin.h + 700), width / 2600), 0.13) * (this.home ? 1.7 : 1); // no point showing a new player miles of sea
     return { min, max: Math.max(min * 1.2, 0.95 * dpr), start: Phaser.Math.Clamp(Math.max(width / 2300, 0.48 * dpr), min, 0.95 * dpr) };
   }
@@ -716,7 +837,7 @@ export class FarmScene extends Phaser.Scene {
   }
   private clampCamera() {
     const cam = this.cameras.main, { width, height } = this.scale;
-    const o = this.origin, [x0, x1, y0, y1] = this.home ? [o.x - 1300, o.x + 1100, o.y + 760, o.y + 2150] : [500, o.w - 500, 260, o.h - 400];
+    const o = this.origin, [x0, x1, y0, y1] = this.home ? [o.x - 1300, o.x + 1100, o.y + 760, o.y + 2150] : [60, o.w - 500, 260, o.h - 300];
     cam.scrollX = Phaser.Math.Clamp(cam.scrollX, x0 - width / 2, x1 - width / 2);
     cam.scrollY = Phaser.Math.Clamp(cam.scrollY, y0 - height / 2, y1 - height / 2);
   }
@@ -751,7 +872,7 @@ export class FarmScene extends Phaser.Scene {
     this.show?.(time);
     if (time - this.lastSync > 500) this.sync();
     if (!reduced()) { this.waves[0].tilePositionX += delta * 0.004; this.waves[1].tilePositionX -= delta * 0.007; this.waves[1].tilePositionY += delta * 0.003; }
-    const bob = Math.sin(time / 260) * 5;
+    const bob = reduced() ? 0 : Math.sin(time / 260) * 5;
     for (const b of Object.values(this.bubbles)) b.box.y = b.y + (b.label.text ? 0 : bob);
     for (const herd of Object.values(this.herds)) for (const a of herd) if (a.pip.visible) a.pip.y += Math.cos(time / 260) * 0.25;
     this.edge(delta);

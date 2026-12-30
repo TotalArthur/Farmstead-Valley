@@ -1,6 +1,7 @@
 // Runs inside headless Chromium. window.art.* is called by render.mjs.
 import { LIGHT, SHADOW, THREE, setSeed } from './kit.js';
-import { footprint, ICONS, PATHS, SPRITES, squares } from './models.js';
+import { AIRBORNE, footprint, ICONS, PATHS, SPRITES, squares } from './models.js';
+import { buildCity } from './city.js';
 import { buildGround, world } from './ground.js';
 import layout from '../../src/game/layout.json';
 
@@ -31,18 +32,18 @@ const shot = ({ scene, cam }) => { renderer.render(scene, cam); return renderer.
 const shadowOnly = object => object.traverse(o => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }); } });
 const floor = () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 1 })); m.receiveShadow = true; return m; };
 
-const SOFT = [0.8, 0.71, 0.76], ANIMALS = ['hen', 'cow', 'pig']; // gentler shade for faces and icons
+const SOFT = [0.8, 0.71, 0.76], GENTLE = ['hen', 'cow', 'pig']; // gentler shade for faces and icons
 const FRONT = new THREE.Vector3(0.75, 0.85, 0.12).normalize();
 const SIZE = 900;
 window.art = {
-  sprites: Object.keys(SPRITES), flat: Object.keys(PATHS), icons: Object.keys(ICONS), size: SIZE, ss: SS,
+  sprites: Object.keys(SPRITES), flat: [...Object.keys(PATHS), ...AIRBORNE], icons: Object.keys(ICONS), size: SIZE, ss: SS,
   /** Anything that covers ground outside its own squares. */
   spills: () => Object.keys(SPRITES).filter(squares).flatMap(n => {
     setSeed(n.length * 31 + n.charCodeAt(0));
     const half = squares(n) / 2, b = footprint(SPRITES[n]());
     return Math.max(-b[0], -b[1], b[2], b[3]) > half ? [`${n} covers ${b.map(v => v.toFixed(2))}, limit ${half}`] : [];
   }),
-  sprite(name) { setSeed(name.length * 31 + name.charCodeAt(0)); return shot(stage(SPRITES[name](), { w: SIZE, h: SIZE, cy: 150, reach: 3.4, tint: ANIMALS.includes(name) ? SOFT : SHADOW })); },
+  sprite(name) { setSeed(name.length * 31 + name.charCodeAt(0)); return shot(stage(SPRITES[name](), { w: SIZE, h: SIZE, cy: 150, reach: 3.4, tint: AIRBORNE.includes(name) ? [0.93, 0.87, 0.89] : GENTLE.includes(name) ? SOFT : SHADOW })); },
   shadow(name) {
     setSeed(name.length * 31 + name.charCodeAt(0));
     const o = SPRITES[name](); shadowOnly(o);
@@ -62,7 +63,7 @@ window.art = {
     let object = g;
     if (parcel !== null) {
       const P = world.parcel, px = (parcel % world.columns) * P, pz = Math.floor(parcel / world.columns) * P, far = 50;
-      const clip = [[1, 0, -px + (px ? 0 : far)], [-1, 0, px + P + (px + P < W ? 0 : far)], [0, 1, -pz + (pz ? 0 : far)], [0, -1, pz + P + (pz + P < 32 ? 0 : far)]].map(([a, b, d]) => new THREE.Plane(new THREE.Vector3(a, 0, b), d));
+      const clip = [[1, 0, -px + (px ? 0 : far)], [-1, 0, px + P + (px + P < W ? 0 : far)], [0, 1, -pz + (pz ? 0 : far)], [0, -1, pz + P]].map(([a, b, d]) => new THREE.Plane(new THREE.Vector3(a, 0, b), d));
       const white = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide, clippingPlanes: clip });
       const hide = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
       renderer.localClippingEnabled = true;
@@ -71,6 +72,15 @@ window.art = {
     }
     const cx = x + w / 2 - size.ox - ((W - H) / 2) * (layout.tileW / 2), cy = -(y + h / 2 - size.oy - ((W + H) / 2) * (layout.tileH / 2));
     return shot(stage(object, { w, h, cx, cy, target: [W / 2, 0, H / 2], reach: 26, map: 8192, ss }));
+  },
+  /** The city and the bridge to it, in the same pixels as the island. `front` is only what the truck drives behind. */
+  city({ x, y, w, h, front }) {
+    const { ox, oy } = window.art.island(), T = [12, 0, 45], cx = x + w / 2 - ox - ((T[0] - T[2]) * layout.tileW) / 2, cy = -(y + h / 2 - oy - ((T[0] + T[2]) * layout.tileH) / 2);
+    return shot(stage(buildCity(layout, front), { w, h, cx, cy, target: T, reach: 15, map: 8192, ss: 1.4 }));
+  },
+  cityBox() {
+    const { ox, oy } = window.art.island(), { x, z, map, bridge } = layout.city, right = x + map[0].length, low = z + map.length, X = v => ox + (v * layout.tileW) / 2, Y = v => oy + (v * layout.tileH) / 2;
+    return { x: X(x - low) - 60, y: Y(world.road.x + bridge[0]) - 200, w: X(world.road.x + 2 - bridge[0]) - X(x - low) + 120, h: Y(right + low) - Y(world.road.x + bridge[0]) + 240 };
   },
   /** Box around the starter island and its pier, in the same pixels as the whole island. */
   home() {

@@ -55,14 +55,21 @@ if (want('ground')) {
     masks[p] = await sharp(buf(await page.evaluate(o => art.ground(o), { x: 0, y: 0, w: land.w, h: land.h, ss: 1 / k, parcel: p }))).resize(w, h).raw().toBuffer({ resolveWithObject: true });
   });
 }
+const city = {}, cityBox = await main.evaluate(() => art.cityBox());
+if (want('city')) for (const name of ['city', 'cityFront']) jobs.push(async page => {
+  const png = buf(await page.evaluate(o => art.city(o), { ...cityBox, front: name === 'cityFront' })), raw = await sharp(png).resize(cityBox.w, cityBox.h, { kernel: 'lanczos3' }).raw().toBuffer({ resolveWithObject: true }), b = bounds(raw);
+  city[name] = { x: cityBox.x + b.left, y: cityBox.y + b.top };
+  await sharp(raw.data, { raw: raw.info }).extract(b).webp({ quality: 88, alphaQuality: 90, effort: 5 }).toFile(`${out}${name}.webp`);
+});
 if (want('water')) jobs.push(async page => { await sharp(buf(await page.evaluate(() => art.water()))).webp({ lossless: true }).toFile(`${out}water.webp`); });
 if (want('app')) jobs.push(async page => {
-  const png = await sharp(buf(await page.evaluate(() => art.icon('farmhouse1')))).trim().toBuffer();
+  const png = await sharp(buf(await page.evaluate(() => art.icon('farmhouse4')))).trim().toBuffer();
   for (const n of [192, 512]) await sharp({ create: { width: n, height: n, channels: 4, background: '#00c49a' } }).composite([{ input: await sharp(png).resize(Math.round(n * 0.74), Math.round(n * 0.74), { fit: 'contain', background: '#0000' }).toBuffer() }]).png().toFile(`${root}public/icon-${n}.png`);
 });
 await Promise.all([main, await open(), await open()].map(async page => { while (jobs.length) await jobs.shift()(page); }));
 await browser.close();
 
+if (want('city')) await writeFile(`${out}city.json`, JSON.stringify(city));
 if (want('ground')) await writeFile(`${out}ground.json`, JSON.stringify({ ...land, home, chunks }));
 
 /** Smallest box holding every visible pixel. */

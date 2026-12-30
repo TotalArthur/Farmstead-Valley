@@ -47,4 +47,9 @@ export const storageUpgrade = (level: number) => ({
   coins: Math.round(BALANCE.storage.coins * level ** BALANCE.storage.coinsPower),
   seconds: BALANCE.storage.seconds * level * level,
 });
+/** Price of the next plot once k have been dug by hand: nothing for the first f, then C = c + d(k - f) */
+export const plotCost = (plots: number) => {
+  const { free, coins, step } = BALANCE.farmland, k = plots - FARMHOUSE[0].plots;
+  return k < free ? 0 : coins + step * (k - free);
+};
 export const sellPrice = (item: string) => Math.max(1, Math.floor(ITEMS[item].price * BALANCE.sellMultiplier));

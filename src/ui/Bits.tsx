@@ -32,6 +32,11 @@ export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: nu
   })}</ul>
 );
 
+/** Tabs across the top of a panel. */
+export function Tabs<T extends string>({ tabs, at, onPick }: { tabs: Record<T, string>; at: T; onPick: (tab: T) => void }) {
+  return <div className="tabs" role="tablist">{(Object.entries(tabs) as [T, string][]).map(([id, name]) => <button key={id} role="tab" aria-selected={id === at} onClick={() => { play('tap'); onPick(id); }}>{name}</button>)}</div>;
+}
+
 export function Sheet({ title, icon, children, wide, full, onClose = () => ui.open(null) }: { title: string; icon?: string; children: ReactNode; wide?: boolean; /** Fills the screen, for long reads. */ full?: boolean; onClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose);
   close.current = onClose;

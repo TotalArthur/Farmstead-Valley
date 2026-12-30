@@ -1,5 +1,5 @@
-import { ANIMALS, BALANCE, BUILDINGS } from '@/core/config';
-import { canPlace, quote, type GameState } from '@/core/engine';
+import { ANIMALS, BALANCE, BUILDINGS, plotCost } from '@/core/config';
+import { canPlace, plotsLeft, quote, type GameState } from '@/core/engine';
 import { DECOR, SCENERY, sizeOf, WORLD } from '@/core/land';
 import { play } from '@/client/sound';
 import { ui, type Edit } from '@/client/ui';
@@ -39,6 +39,15 @@ function Removing({ s, id }: { s: GameState; id: string }) {
 
 export function EditTray({ s, edit }: { s: GameState; edit: Edit }) {
   if (edit.tool === 'place') return <Placing s={s} edit={edit} />;
+  if (edit.tool === 'plot') {
+    const left = plotsLeft(s), cost = plotCost(s.plots.length);
+    return (
+      <div className="tray" role="dialog" aria-label="Dig new plots">
+        <p className="hint">Tap a square to dig a plot there. Lit squares join your field.</p>
+        <div className="row"><Icon id="plot" size={48} /><p className="grow"><b>{left} more to dig</b><br /><span className={s.coins < cost ? 'short' : ''}>Next one <Coins n={cost} /></span></p><Button onClick={() => ui.edit(null)}>Done</Button></div>
+      </div>
+    );
+  }
   const hint = {
     move: 'Drag any building, plot or decoration to move it.', path: 'Drag to lay a path. It costs coins per square.',
     decor: 'Tap an empty square to place it.', remove: 'Tap a tree, rock or decoration, or drag along a path.',

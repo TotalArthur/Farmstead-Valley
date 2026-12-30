@@ -4,11 +4,12 @@ import { animalReady, isRipe, type GameState } from '@/core/engine';
 import { game } from '@/client/game';
 import { hint } from '@/client/guide';
 import { finger, pickUp } from '@/client/hand';
+import { prefs } from '@/client/prefs';
 import { play } from '@/client/sound';
 import { asset, clock, ui, useNow, type Box, type Hand, type Panel } from '@/client/ui';
 import { Coins, Icon } from './Bits';
 
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = () => prefs.get().calm;
 /** Runs every frame, for things that follow the farm as it moves. */
 function useFrame(work: () => void) {
   const latest = useRef(work);

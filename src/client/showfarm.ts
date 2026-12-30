@@ -16,7 +16,7 @@ const DECOR: Record<string, [number, number][]> = {
 export function showFarm(now: number): GameState {
   const s = newGame(now, 7), { field } = WORLD.start;
   const cells = Array.from({ length: 30 }, (_, i) => ({ x: field.x + (i % field.cols), z: field.z + Math.floor(i / field.cols) }));
-  s.level = 30; s.farmhouse = 10; s.orders = [];
+  s.level = 30; s.farmhouse = 10; s.silo = 20; s.barn = 20; s.orders = [];
   s.land = Array.from({ length: PARCELS }, (_, i) => i);
   s.beds = cells;
   s.plots = cells.map(({ x }) => { const crop = FIELD[x - field.x]; return { crop, startAt: now - CROPS[crop].seconds * 1000 }; });

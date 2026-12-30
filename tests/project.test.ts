@@ -13,7 +13,7 @@ it('has an update log entry for this version, newest first', () => {
   expect(entries).toEqual([...new Set(entries)].sort((a, b) => rank(b) - rank(a)));
   expect(JSON.parse(read('package-lock.json')).version).toBe(version);
 });
-it('shows the version in Settings', () => expect(read('src/ui/Panels.tsx')).toContain('Version {VERSION}'));
+it('shows the version in Settings', () => expect(read('src/ui/Settings.tsx')).toContain('Version {VERSION}'));
 it('uses the interface colours in design/tokens.json', () => {
   const css = read('src/app/globals.css');
   const vars = [...css.slice(0, css.indexOf('}')).matchAll(/--([\w-]+): (#\w+)/g)];

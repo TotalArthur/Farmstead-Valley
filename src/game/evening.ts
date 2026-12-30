@@ -3,10 +3,10 @@ import Phaser from 'phaser';
 type Img = Phaser.GameObjects.Image;
 /** Windows and lanterns that light up, and chimneys, as shares of each picture's width and height. */
 const LIGHTS: Record<string, [number, number][]> = {
-  farmhouse3: [[0.858, 0.836], [0.405, 0.748], [0.667, 0.607]], bakery: [[0.735, 0.69]], dairy: [[0.73, 0.64]], sugarMill: [[0.75, 0.626]],
-  feedMill: [[0.557, 0.557]], barn: [[0.174, 0.567], [0.303, 0.648], [0.43, 0.72]], lamp: [[0.5, 0.22]],
+  farmhouse10: [[0.86, 0.815], [0.4, 0.745], [0.645, 0.835], [0.665, 0.575], [0.28, 0.475], [0.405, 0.54], [0.334, 0.81], [0.05, 0.66]], bakery: [[0.735, 0.69]], dairy: [[0.73, 0.64]], sugarMill: [[0.75, 0.626]],
+  feedMill: [[0.557, 0.557]], barn5: [[0.175, 0.605], [0.3, 0.685], [0.43, 0.745], [0.43, 0.255], [0.575, 0.255]], lamp: [[0.5, 0.22]],
 };
-const CHIMNEYS: Record<string, [number, number]> = { farmhouse3: [0.386, 0.15], bakery: [0.43, 0.02] };
+const CHIMNEYS: Record<string, [number, number]> = { farmhouse10: [0.4, 0.17], bakery: [0.43, 0.02] };
 /** The light over the island, and how brightly the lamps burn. Starts at sunset. */
 const SKY = [{ tint: 0xffb48c, lamps: 0.55 }, { tint: 0xa285d0, lamps: 0.95 }, { tint: 0x6680d8, lamps: 1 }, { tint: 0xf0a7b4, lamps: 0.6 }, { tint: 0xfff1d6, lamps: 0.1 }];
 const STEP = 13_000, GLOW = 0xffc46b, DEPTH = 9600;

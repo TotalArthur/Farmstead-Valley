@@ -1,14 +1,15 @@
-import { AccountSettings } from './Account';
 import { useState } from 'react';
 import {
-  ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft,
+  ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, plotCost, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft,
 } from '@/core/config';
-import { animalCap, animalReady, builders, has, jobDone, quote, stored, type GameState } from '@/core/engine';
+import { animalCap, animalReady, builders, has, jobDone, plotsLeft, quote, stored, type GameState } from '@/core/engine';
 import { canClaim, findSpot, landCost, onOwnLand, permits, sizeOf, WORLD } from '@/core/land';
 import { game } from '@/client/game';
-import { isMuted, play, setMuted } from '@/client/sound';
-import { asset, clock, ui, useNow, VERSION, type Panel } from '@/client/ui';
-import { act, Bar, Button, Coins, Gems, Icon, Needs, Rush, Sheet } from './Bits';
+import { look } from '@/client/looks';
+import { play } from '@/client/sound';
+import { asset, clock, ui, useNow, type BuildTab, type Panel } from '@/client/ui';
+import { act, Bar, Button, Coins, Gems, Icon, Needs, Rush, Sheet, Tabs } from './Bits';
+import { Settings } from './Settings';
 
 type P = { s: GameState };
 const names = (ids: string[]) => ids.join(', ');
@@ -75,13 +76,13 @@ function Farmhouse({ s }: P) {
   const next = FARMHOUSE[s.farmhouse], lv = s.farmhouse + 1;
   const unlocks = next ? [
     ...Object.values(BUILDINGS).filter(b => b.farmhouse === lv).map(b => b.name), ...Object.values(ANIMALS).filter(a => a.farmhouse === lv).map(a => a.pen),
-    next.plots > s.plots.length && `${next.plots - s.plots.length} plots`, next.builders > builders(s) && 'another builder',
+    `${next.plots - FARMHOUSE[s.farmhouse - 1].plots} more plots to dig`, next.builders > builders(s) && 'another builder',
     ...Object.values(ANIMALS).filter(a => a.farmhouse < lv && a.caps[lv - 1] > a.caps[lv - 2]).map(a => `room for ${a.caps[lv - 1]} ${a.name.toLowerCase()}s`),
     `silo and barn up to level ${lv * BALANCE.storage.maxPerFarmhouse}`,
   ].filter(Boolean) as string[] : [];
   return (
     <Sheet title="Farmhouse">
-      <div className="hero"><FarmhouseArt level={Math.min(MAX_FARMHOUSE, w ? lv : s.farmhouse)} /></div>
+      <div className="hero"><FarmhouseArt level={s.farmhouse} />{next && <><span aria-hidden="true" className="to" /><FarmhouseArt level={lv} /></>}</div>
       {next ? <>
         <p className="levels">Level {s.farmhouse} <span aria-hidden="true" className="to" /> Level {lv}</p>
         <p className="center"><b>Unlocks:</b> {names(unlocks)}.</p>
@@ -92,7 +93,7 @@ function Farmhouse({ s }: P) {
     </Sheet>
   );
 }
-const FarmhouseArt = ({ level }: { level: number }) => <img src={asset(`icons/farmhouse${level < 4 ? 1 : level < 8 ? 2 : 3}.webp`)} alt="" height={170} />;
+const FarmhouseArt = ({ level }: { level: number }) => <img src={asset(`icons/${look('farmhouse', level)}.webp`)} alt="" />;
 
 /** Upgrades start at once. Something new needs a place to stand first. */
 function startBuild(s: GameState, id: string) {
@@ -108,19 +109,19 @@ function Land({ s, parcel }: P & { parcel: number }) {
   const inside = (x: number, z: number) => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size;
   const cells = Array.from({ length: size * size }, (_, i) => [x0 + (i % size), z0 + Math.floor(i / size)]).filter(([x, z]) => onOwnLand({ ...s, land: [parcel] }, x, z)).length;
   const wild = WORLD.scenery.filter(t => inside(t.x, t.z)).length;
-  return (
-    <Sheet title={WORLD.names[parcel]} icon="land">
-      <p className="center">{cells} squares to build on, with {wild} trees and rocks to keep or clear.</p>
+  return ( // sits at the bottom, so the land it is about can still be seen
+    <div className="tray" role="dialog" aria-label={WORLD.names[parcel]}>
+      <div className="row"><Icon id="land" size={60} /><div className="grow"><h3>{WORLD.names[parcel]}</h3><p className="muted">{cells} squares to build on, {wild} trees and rocks</p></div><button className="close" aria-label="Close" onClick={() => { play('tap'); ui.open(null); }} /></div>
       {!next ? <p className="center muted">Claim the land next to your farm first, then work your way out here.</p>
-        : left > 0 ? <><Button disabled={s.coins < cost} onClick={() => { if (act({ type: 'land', parcel })) ui.open(null); }}>Claim this land <Coins n={cost} /></Button>
-          <p className="center muted">{s.coins < cost ? `You need ${(cost - s.coins).toLocaleString('en-GB')} more coins.` : `Uses 1 of your ${left} permit${left > 1 ? 's' : ''}.`}</p></>
-          : <p className="center"><b>You earn a land permit at every level.</b><br />The next one comes at level {s.level + 1}.</p>}
-    </Sheet>
+        : left > 0 ? <div className="row"><p className="grow muted">{s.coins < cost ? `You need ${(cost - s.coins).toLocaleString('en-GB')} more coins.` : `Uses 1 of your ${left} permit${left > 1 ? 's' : ''}.`}</p><Button disabled={s.coins < cost} onClick={() => { if (act({ type: 'land', parcel })) ui.open(null); }}>Claim this land <Coins n={cost} /></Button></div>
+          : <p className="center"><b>You earn a land permit at every level.</b> The next one comes at level {s.level + 1}.</p>}
+    </div>
   );
 }
 
-function Build({ s }: P) {
-  const now = useNow();
+const BUILD_TABS: Record<BuildTab, string> = { farm: 'Farm', land: 'Land', goods: 'Goods', animals: 'Animals', decor: 'Decor' };
+function Build({ s, start = 'farm' }: P & { start?: BuildTab }) {
+  const now = useNow(), [tab, setTab] = useState(start);
   const free = builders(s) - s.works.length;
   const row = (id: string, name: string, icon: string, note: string) => {
     const q = quote(s, id), w = s.works.find(x => x.target === id);
@@ -132,16 +133,35 @@ function Build({ s }: P) {
       </li>
     );
   };
+  /** Something with a button that leads off to another screen. */
+  const link = (id: string, name: string, note: string, label: string, go: () => void, off = false) => (
+    <li key={name} className={off ? 'dim' : ''}><Icon id={id} size={62} /><div className="grow"><h3>{name}</h3><p className="muted">{note}</p></div>{!off && <Button tone="blue" label={`${label} ${name.toLowerCase()}`} onClick={go}>{label}</Button>}</li>
+  );
+  const dig = plotsLeft(s), flags = permits(s);
   return (
     <Sheet title="Build" icon="build">
-      <p className="muted">{free ? `${free} of ${builders(s)} builder${builders(s) > 1 ? 's' : ''} free` : 'All your builders are busy'}</p>
-      <ul className="list">
-        {row('farmhouse', `Farmhouse${s.farmhouse < MAX_FARMHOUSE ? ` level ${s.farmhouse + 1}` : ''}`, 'farmhouse1', 'Unlocks plots, buildings and animals')}
-        {Object.entries(BUILDINGS).filter(([id]) => !s.buildings[id]).map(([id, b]) => row(id, b.name, id, `Makes ${names(Object.keys(RECIPES).filter(r => RECIPES[r].building === id).map(r => ITEMS[r].name.toLowerCase()))}`))}
-        {Object.entries(ANIMALS).filter(([id]) => !s.pens[id]).map(([id, a]) => row(id, a.pen, id, `Comes with a ${a.name.toLowerCase()} that makes ${ITEMS[a.makes].name.toLowerCase()}`))}
-        {Object.entries(ANIMALS).filter(([id]) => s.pens[id]).map(([id, a]) => <AnimalRow key={id} s={s} id={id} name={a.name} />)}
-        {row('silo', `Silo level ${s.silo + 1}`, 'siloIcon', `Holds ${storageCap(s.silo + 1)} crops`)}
-        {row('barn', `Barn level ${s.barn + 1}`, 'barnIcon', `Holds ${storageCap(s.barn + 1)} goods`)}
+      <Tabs tabs={BUILD_TABS} at={tab} onPick={setTab} />
+      {(tab === 'farm' || tab === 'goods' || tab === 'animals') && <p className="muted">{free ? `${free} of ${builders(s)} builder${builders(s) > 1 ? 's' : ''} free` : 'All your builders are busy'}</p>}
+      <ul className="list" key={tab}>
+        {tab === 'farm' && <>
+          {row('farmhouse', `Farmhouse${s.farmhouse < MAX_FARMHOUSE ? ` level ${s.farmhouse + 1}` : ''}`, look('farmhouse', Math.min(MAX_FARMHOUSE, s.farmhouse + 1)), 'Unlocks plots, buildings and animals')}
+          {row('silo', `Silo level ${s.silo + 1}`, look('silo', s.silo + 1), `Holds ${storageCap(s.silo + 1)} crops`)}
+          {row('barn', `Barn level ${s.barn + 1}`, look('barn', s.barn + 1), `Holds ${storageCap(s.barn + 1)} goods`)}
+        </>}
+        {tab === 'land' && <>
+          <li className={dig ? '' : 'dim'}><Icon id="plot" size={62} /><div className="grow"><h3>Farmland</h3><p className="muted">You have {s.plots.length} plots. {dig ? `Room for ${dig} more` : s.farmhouse < MAX_FARMHOUSE ? 'Upgrade the Farmhouse for more' : 'That is all of them'}</p></div>
+            {dig > 0 && <Button label="Dig a plot" disabled={s.coins < plotCost(s.plots.length)} onClick={() => { ui.edit({ tool: 'plot' }); ui.look('field'); }}>Dig <Coins n={plotCost(s.plots.length)} /></Button>}</li>
+          {link('land', 'More land', flags ? `${flags} permit${flags > 1 ? 's' : ''} to spend. Next one ${landCost(s) ? `costs ${landCost(s).toLocaleString('en-GB')} coins` : 'is free'}` : s.land.length === WORLD.names.length ? 'The whole island is yours' : `Next permit at level ${s.level + 1}`, 'Choose', () => { ui.open(null); ui.look('land'); }, !flags)}
+        </>}
+        {tab === 'goods' && Object.entries(BUILDINGS).map(([id, b]) => { const makes = `Makes ${names(Object.keys(RECIPES).filter(r => RECIPES[r].building === id).map(r => ITEMS[r].name.toLowerCase()))}`; return s.buildings[id] ? link(id, b.name, makes, 'Open', () => ui.open({ kind: 'building', id })) : row(id, b.name, id, makes); })}
+        {tab === 'animals' && <>
+          {Object.entries(ANIMALS).filter(([id]) => s.pens[id]).map(([id, a]) => <AnimalRow key={id} s={s} id={id} name={a.name} />)}
+          {Object.entries(ANIMALS).filter(([id]) => !s.pens[id]).map(([id, a]) => row(id, a.pen, id, `Comes with a ${a.name.toLowerCase()} that makes ${ITEMS[a.makes].name.toLowerCase()}`))}
+        </>}
+        {tab === 'decor' && <>
+          {link('flowers', 'Decorations', 'Flowers, trees, lanterns and more', 'Place', () => ui.edit({ tool: 'decor', item: 'flowers' }))}
+          {link('plank', 'Paths', 'Boardwalk or stone, by the square', 'Lay', () => ui.edit({ tool: 'path', style: 'plank' }))}
+        </>}
       </ul>
     </Sheet>
   );
@@ -177,7 +197,7 @@ function Store({ s, tab }: P & { tab: 'silo' | 'barn' }) {
   const used = stored(s, tab), cap = storageCap(s[tab]), q = quote(s, tab), w = s.works.find(x => x.target === tab);
   const sel = pick && s.inv[pick] && ITEMS[pick].store === tab ? pick : null, count = sel ? Math.min(n, s.inv[sel]) : 0;
   return (
-    <Sheet title="Storage" icon={`${tab}Icon`}>
+    <Sheet title="Storage" icon={look(tab, s[tab])}>
       <div className="tabs" role="tablist">{(['silo', 'barn'] as const).map(t => <button key={t} role="tab" aria-selected={t === tab} onClick={() => { setPick(null); ui.open({ kind: 'store', tab: t }); }}>{t === 'silo' ? 'Silo, crops' : 'Barn, goods'}</button>)}</div>
       <div className="bar"><i style={{ width: `${Math.min(100, (used / cap) * 100)}%` }} /><b>{used} / {cap}</b></div>
       {items.length ? <ul className="grid">{items.map(i => <li key={i}><button aria-pressed={sel === i} onClick={() => { setPick(i); setN(1); }}><Icon id={i} size={56} /><b>{s.inv[i]}</b><span>{ITEMS[i].name}</span></button></li>)}</ul>
@@ -215,29 +235,10 @@ function LevelUp({ s, level }: P & { level: number }) {
   );
 }
 
-function Settings() {
-  const [muted, set] = useState(isMuted()), [sure, setSure] = useState(false);
-  return (
-    <Sheet title="Settings">
-      <ul className="set">
-        <li><span>Sound</span><button className="switch" role="switch" aria-checked={!muted} aria-label="Sound" onClick={() => { setMuted(!muted); set(!muted); play('tap'); }}><i /></button></li>
-      </ul>
-      {game.backend?.account ? <AccountSettings /> : <p className="muted">Your farm is saved in this browser only. Clearing site data will remove it.</p>}
-      <ul className="set">
-        <li><button onClick={() => ui.set({ legal: 'terms' })}>Terms of Use<i className="more" /></button></li>
-        <li><button onClick={() => ui.set({ legal: 'privacy' })}>Privacy Policy<i className="more" /></button></li>
-      </ul>
-      {game.backend?.reset && (sure ? <div className="row"><p className="grow">This wipes the whole farm for good.</p><Button tone="pink" onClick={() => game.resetLocal()}>Wipe it</Button><Button tone="plain" onClick={() => setSure(false)}>Keep it</Button></div>
-        : <button className="link" onClick={() => setSure(true)}>Start a new farm</button>)}
-      <p className="muted center">Farmstead Valley by AWD Labs<br />Version {VERSION} (alpha)</p>
-    </Sheet>
-  );
-}
-
 export function PanelView({ s, panel }: P & { panel: Panel }) {
   switch (panel.kind) {
     case 'orders': return <Orders s={s} />;
-    case 'build': return <Build s={s} />;
+    case 'build': return <Build s={s} start={panel.tab} />;
     case 'farmhouse': return <Farmhouse s={s} />;
     case 'settings': return <Settings />;
     case 'tools': return null;

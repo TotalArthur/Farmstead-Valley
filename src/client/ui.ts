@@ -1,15 +1,16 @@
 import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { game } from './game';
 
+export type BuildTab = 'farm' | 'land' | 'goods' | 'animals' | 'decor';
 export type Panel =
-  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' }
+  | { kind: 'orders' } | { kind: 'build'; tab?: BuildTab } | { kind: 'farmhouse' } | { kind: 'settings' }
   | { kind: 'store'; tab: 'silo' | 'barn' } | { kind: 'building'; id: string } | { kind: 'pen'; id: string }
   | { kind: 'plot'; index: number } | { kind: 'tools'; /** A pen, or `plot:3`. */ target: string } | { kind: 'level'; level: number }
   | { kind: 'land'; parcel: number };
 
 /** What a finger does to the farm while editing. Null when farming as usual. */
 export type Edit =
-  | { tool: 'move' } | { tool: 'path'; style: string } | { tool: 'decor'; item: string }
+  | { tool: 'move' } | { tool: 'path'; style: string } | { tool: 'decor'; item: string } | { tool: 'plot' }
   | { tool: 'remove'; key?: string }
   | { tool: 'place'; target: string; x: number; z: number };
 
@@ -18,10 +19,10 @@ export type Screen = 'welcome' | 'register' | 'email' | 'login' | 'forgot' | 've
 export type Legal = 'terms' | 'privacy';
 /** A tool in the player's hand. `id` is the crop to plant or the animal to tend. `stuck` means it stays there until put away. */
 export interface Hand { tool: 'scythe' | 'seed' | 'feed' | 'basket'; id: string; stuck: boolean }
-interface Ui { panel: Panel | null; hand: Hand | null; edit: Edit | null; screen: Screen | null; legal: Legal | null }
+interface Ui { panel: Panel | null; hand: Hand | null; edit: Edit | null; screen: Screen | null; legal: Legal | null; /** What the mouse is resting on: a building, `plot:3` or `land:2`. */ hover: string | null }
 export interface Box { x: number; y: number; w: number; h: number }
 
-let state: Ui = { panel: null, hand: null, edit: null, screen: null, legal: null };
+let state: Ui = { panel: null, hand: null, edit: null, screen: null, legal: null, hover: null };
 let user: ((x: number, y: number) => void) | null = null;
 let finder: ((target: string) => Box | null) | null = null;
 const listeners = new Set<() => void>();
