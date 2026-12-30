@@ -1,0 +1,1 @@
+One truck order, pinned to the board. It turns `ready` when everything is in storage. Show the goods first, then the reward, then the button. Tilt cards by about a degree so the board looks hand-pinned.

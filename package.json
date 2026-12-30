@@ -1,6 +1,6 @@
 {
   "name": "farmstead-valley",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "author": "AWD Labs",
   "type": "module",
@@ -11,6 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "art": "node tools/art/render.mjs",
+    "design": "node tools/design.mjs",
+    "deploy": "npm test && npm run build && npx -y firebase-tools deploy --project farmstead-valley",
     "functions:build": "esbuild functions/src/index.ts --bundle --platform=node --target=node22 --format=esm --external:firebase-admin --external:firebase-functions --outfile=functions/lib/index.js",
     "emulators": "npm run functions:build && npx -y firebase-tools emulators:start --project demo-farmstead"
   },

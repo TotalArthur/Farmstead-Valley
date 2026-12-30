@@ -11,3 +11,4 @@ next-env.d.ts
 .firebase/
 .DS_Store
 preview/
+.design/

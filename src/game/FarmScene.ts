@@ -8,7 +8,7 @@ import {
 import { currentGoal, isTutorial } from '@/client/goals';
 import { game } from '@/client/game';
 import { play } from '@/client/sound';
-import { BASE, clock, ui, type Edit } from '@/client/ui';
+import { BASE, clock, file, ui, type Edit } from '@/client/ui';
 
 type Img = Phaser.GameObjects.Image;
 type Point = { x: number; y: number };
@@ -61,16 +61,16 @@ export class FarmScene extends Phaser.Scene {
 
   preload() {
     this.load.setPath(`${BASE}assets/`);
-    this.load.json('groundInfo', 'ground.json');
-    this.load.json('spritesInfo', 'sprites.json');
-    for (let i = 0; i < 4; i++) this.load.image(`ground${i}`, `ground${i}.webp`);
-    this.load.image('home', 'home.webp');
-    this.load.atlas('land', 'land.webp', 'land.json');
-    this.load.json('landInfo', 'land.json');
-    this.load.image('water', 'water.webp');
-    this.load.atlas('s', 'sprites.webp', 'sprites.json');
+    this.load.json('groundInfo', file('ground.json'));
+    this.load.json('spritesInfo', file('sprites.json'));
+    for (let i = 0; i < 4; i++) this.load.image(`ground${i}`, file(`ground${i}.webp`));
+    this.load.image('home', file('home.webp'));
+    this.load.atlas('land', file('land.webp'), file('land.json'));
+    this.load.json('landInfo', file('land.json'));
+    this.load.image('water', file('water.webp'));
+    this.load.atlas('s', file('sprites.webp'), file('sprites.json'));
     for (const i of [...OWN_ICONS, ...Object.values(ANIMALS).flatMap(a => [a.makes, a.feed]), ...Object.keys(RECIPES)])
-      if (!this.textures.exists(`i_${i}`)) this.load.image(`i_${i}`, `icons/${i}.webp`);
+      if (!this.textures.exists(`i_${i}`)) this.load.image(`i_${i}`, file(`icons/${i}.webp`));
   }
 
   create() {

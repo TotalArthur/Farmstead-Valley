@@ -6,7 +6,7 @@ import { animalCap, animalReady, builders, has, jobDone, quote, stored, type Gam
 import { canClaim, findSpot, landCost, onOwnLand, permits, sizeOf, WORLD } from '@/core/land';
 import { game } from '@/client/game';
 import { isMuted, setMuted } from '@/client/sound';
-import { asset, clock, ui, useNow, type Panel } from '@/client/ui';
+import { asset, clock, ui, useNow, VERSION, type Panel } from '@/client/ui';
 import { act, Bar, Button, Coins, Gems, Icon, Needs, Rush, Sheet } from './Bits';
 
 type P = { s: GameState };
@@ -238,7 +238,7 @@ function Settings() {
       <p className="muted">{game.backend?.online ? 'Your farm is saved online.' : 'Your farm is saved in this browser only. Clearing site data will remove it.'}</p>
       {game.backend?.reset && (sure ? <div className="row"><p className="grow">This wipes the whole farm for good.</p><Button tone="pink" onClick={() => game.resetLocal()}>Wipe it</Button><Button tone="plain" onClick={() => setSure(false)}>Keep it</Button></div>
         : <Button tone="plain" onClick={() => setSure(true)}>Start a new farm</Button>)}
-      <p className="muted">Farmstead Valley by AWD Labs</p>
+      <p className="muted">Farmstead Valley by AWD Labs<br />Version {VERSION} (alpha)</p>
     </Sheet>
   );
 }

@@ -41,5 +41,9 @@ export const clock = (ms: number) => {
   const s = Math.ceil(ms / 1000), m = Math.floor(s / 60), h = Math.floor(m / 60);
   return h ? `${h}h${m % 60 ? ` ${m % 60}m` : ''}` : m ? `${m}m${s % 60 ? ` ${s % 60}s` : ''}` : `${s}s`;
 };
+/** Comes from package.json, the only place the version is written. */
+export const VERSION = process.env.NEXT_PUBLIC_VERSION ?? 'dev';
 export const BASE = process.env.NEXT_PUBLIC_BASE ?? '/';
-export const asset = (path: string) => `${BASE}assets/${path}`;
+/** The version goes on every picture's address, so an update never mixes new code with old cached art. */
+export const file = (name: string) => (BASE === './' ? name : `${name}?v=${VERSION}`);
+export const asset = (path: string) => `${BASE}assets/${file(path)}`;

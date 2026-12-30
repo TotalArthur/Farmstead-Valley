@@ -11,7 +11,7 @@ const only = process.argv.slice(2), want = n => !only.length || only.includes(n)
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require(`${execSync('npm root -g').toString().trim()}/playwright`); }
 
-await Promise.all([mkdir(cache, { recursive: true }), mkdir(`${out}icons`, { recursive: true })]);
+await Promise.all([mkdir(cache, { recursive: true }), mkdir(`${out}icons`, { recursive: true }), mkdir(`${root}design/textures`, { recursive: true })]);
 const { outputFiles } = await build({ entryPoints: [`${root}tools/art/page.js`], bundle: true, write: false, format: 'iife', loader: { '.json': 'json' } });
 const buf = url => Buffer.from(url.split(',')[1], 'base64');
 
@@ -98,6 +98,7 @@ for (const n of sprites) for (const kind of ['sprite', 'shadow']) {
   if (!b) continue;
   if (kind === 'shadow') for (let i = 0; i < raw.data.length; i += 4) raw.data[i] = raw.data[i + 1] = raw.data[i + 2] = 255; // tinted in game
   const input = await sharp(raw.data, { raw: raw.info }).extract(b).png().toBuffer();
+  if (kind === 'sprite') await writeFile(`${root}design/textures/${n}.png`, input); // one picture each, for design tools
   cells.push({ name: kind === 'shadow' ? `${n}_shadow` : n, w: b.width, h: b.height, input, extra: { anchor: { x: +((size / 2 - b.left) / b.width).toFixed(4), y: +((size / 2 + 150 - b.top) / b.height).toFixed(4) } } });
 }
 await pack('sprites', cells, { quality: 92, alphaQuality: 95 });

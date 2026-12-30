@@ -1,18 +1,12 @@
 // Shared look for every Farmstead Valley render: flat colour, three hard light bands, mauve shadows.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import tokens from '../../design/tokens.json';
 export { THREE };
 THREE.ColorManagement.enabled = false;
 
-export const C = {
-  sand: '#ffe294', sandDeep: '#f3cd85', grass: '#a2c855', grassDark: '#97be50', grassRim: '#cbd85c', blade: '#7fb04a',
-  wood: '#fdc071', wood2: '#f8b163', wood3: '#ffcb80', woodDark: '#d98c4e', post: '#e39752',
-  terra: '#e08150', terraDark: '#c65e4c', soil: '#96524d', soilDark: '#824548',
-  leaf: '#48ae6c', leaf2: '#369a66', leaf3: '#57b56a', lime: '#9acb4f', trunk: '#dd8d52', trunk2: '#cf7c4a',
-  yellow: '#f8de50', gold: '#f7c646', orange: '#f79a45', red: '#e2564b', magenta: '#cc3b63', pink: '#f59f9f', pinkDark: '#e5808a',
-  white: '#fff4dc', cream: '#ffe9bd', blue: '#4fb9d6', blueDark: '#3b93bd', teal: '#26b99a', plum: '#8b5a7c',
-  rock: '#d3bb93', rock2: '#bfa596', dark: '#5b4052', brown: '#a9684a', metal: '#dfe3dc', straw: '#fbd766',
-};
+/** The art palette. Colours live in design/tokens.json as `art-` tokens, nowhere else. */
+export const C = Object.fromEntries(tokens.color.tokens.filter(t => t.name.startsWith('art-')).map(t => [t.name.slice(4), t.value]));
 export const SHADOW = [0.66, 0.6, 0.78];
 export const LIGHT = new THREE.Vector3(0.5, 0.8, -0.36).normalize();
 
