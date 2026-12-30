@@ -51,7 +51,7 @@ export default function Game() {
           <div className="pill" aria-label="Coins"><Icon id="coin" size={34} /><b>{s.coins.toLocaleString('en-GB')}</b></div>
           <div className="pill" aria-label="Gems"><Icon id="gem" size={32} /><b>{s.gems.toLocaleString('en-GB')}</b></div>
           <div className="pill small" aria-label="Free builders"><Icon id="builder" size={32} /><b>{builders(s) - s.works.length}/{builders(s)}</b></div>
-          <button className="cog" aria-label="Settings" onClick={() => go({ kind: 'settings' })}><i /><i /><i /></button>
+          <button className="cog" aria-label="Settings" onClick={() => go({ kind: 'settings' })}><i /><i /><i />{s.level > 1 && game.backend?.account?.info().guest && <em aria-label="Your farm is not saved to a login yet" />}</button>
         </div>
         {goal && !panel && !edit && <button className="goal" onClick={() => { const p = goalPanel(goal.target); if (p) go(p); else { play('tap'); ui.look(goal.target); } }}><Icon id={goal.target === 'field' ? 'wheat' : goal.target === 'farmhouse' ? 'farmhouse1' : goal.target} size={34} />{goal.text}</button>}
         {!edit && panel?.kind !== 'seeds' && panel?.kind !== 'plot' && <nav className="dock">

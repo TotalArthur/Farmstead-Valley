@@ -1,6 +1,6 @@
 import { act, RuleError, settle, type Action, type GameState } from '@/core/engine';
 import { MAX_BATCH } from '@/core/protocol';
-import { openBackend, type Backend } from './backend';
+import { AccountError, openBackend, type Backend } from './backend';
 
 type Listener = () => void;
 const clientId = Math.random().toString(36).slice(2);
@@ -29,6 +29,8 @@ class GameClient {
   onNotice = (f: (message: string) => void) => { this.notices.add(f); return () => { this.notices.delete(f); }; };
   onAction = (f: (a: Action, before: GameState, after: GameState) => void) => { this.actions.add(f); return () => { this.actions.delete(f); }; };
   notice(message: string) { this.notices.forEach(f => f(message)); }
+  /** Something outside the farm changed, such as the login. */
+  changed() { this.state = this.state && { ...this.state }; this.emit(); }
   private emit() { this.listeners.forEach(f => f()); }
 
   private started = false;
@@ -48,7 +50,7 @@ class GameClient {
     }
   }
   private async refresh() {
-    if (this.sending || this.pending.length) return;
+    if (this.closed || this.sending || this.pending.length) return;
     const r = await this.backend!.load();
     if (this.sending || this.pending.length) return; // the player acted while we were asking
     this.accept(r.state, r.seq, r.now);
@@ -74,7 +76,7 @@ class GameClient {
 
   /** Returns true if the rules allowed it. Shows the reason if not. */
   dispatch(a: Action): boolean {
-    if (!this.state) return false;
+    if (!this.state || this.closed) return false;
     if (this.offline) { this.notice('No connection. Trying to get back to your farm.'); return false; }
     const before = this.state;
     try {
@@ -112,6 +114,18 @@ class GameClient {
     this.offline = true;
     this.emit();
     setTimeout(() => { if (this.pending.length) void this.flush(); else void this.refresh().catch(() => this.lost()); }, 4000);
+  }
+  private closed = false;
+  /** Finish saving this farm, stop play, then sign in or out and start again. */
+  async leave(go: () => Promise<void>) {
+    const until = Date.now() + 10_000;
+    while (this.sending || this.pending.length) {
+      if (this.offline || Date.now() > until) throw new AccountError('No connection, so your last moves are not saved yet. Try again in a moment.');
+      if (this.sending) await new Promise(f => setTimeout(f, 50)); else await this.flush();
+    }
+    this.closed = true;
+    try { await go(); } catch (e) { this.closed = false; throw e; }
+    location.reload();
   }
   resetLocal() { this.backend?.reset?.(); location.reload(); }
 }

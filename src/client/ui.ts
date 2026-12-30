@@ -2,7 +2,7 @@ import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { game } from './game';
 
 export type Panel =
-  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' }
+  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' } | { kind: 'account' }
   | { kind: 'store'; tab: 'silo' | 'barn' } | { kind: 'building'; id: string } | { kind: 'pen'; id: string }
   | { kind: 'plot'; index: number } | { kind: 'seeds'; index?: number } | { kind: 'level'; level: number }
   | { kind: 'land'; parcel: number };

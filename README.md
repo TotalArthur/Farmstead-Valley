@@ -63,7 +63,7 @@ $$C = 1.3\sum_{i=1}^{k} n_i\,p_i$$
 
 ## Turn on cloud saves
 
-1. Create a Firebase project on the Blaze plan, then enable Anonymous sign-in and Firestore.
+1. Create a Firebase project on the Blaze plan, then enable Anonymous, Email/Password and Google sign-in, and Firestore.
 2. Copy `.env.example` to `.env.local` and fill in the web app keys.
 3. Install the function's packages, build, and deploy.
 

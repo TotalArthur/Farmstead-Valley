@@ -1,7 +1,24 @@
 import { newGame, upgrade } from '@/core/engine';
 import { applyBatch, type Batch, type Reply, type Save } from '@/core/protocol';
 
+/** A sign in problem, worded for the player. An empty message means they changed their mind. */
+export class AccountError extends Error {}
+/** The login they chose already has its own farm. `open` goes to it. */
+export class FarmTaken extends Error { constructor(readonly open: () => Promise<void>) { super('taken'); } }
+export interface Account {
+  info(): { guest: boolean; email: string | null; unconfirmed: boolean };
+  /** These two attach a login to the guest farm being played, which keeps its place. */
+  saveWithGoogle(): Promise<void>;
+  saveWithEmail(email: string, password: string): Promise<void>;
+  /** These change which farm is open, so call them through `game.leave`. */
+  openWithEmail(email: string, password: string): Promise<void>;
+  signOut(): Promise<void>;
+  remove(): Promise<void>;
+  resetPassword(email: string): Promise<void>;
+}
 export interface Backend {
+  /** Missing when saves live in the browser. */
+  readonly account?: Account;
   readonly online: boolean;
   load(): Promise<Reply>;
   send(batch: Batch): Promise<Reply>;
