@@ -59,7 +59,7 @@ img { object-fit: contain; flex: none; }
 .needs { display: flex; flex-wrap: wrap; gap: 2px 10px; } .needs li { position: relative; display: flex; flex-direction: row; align-items: center; gap: 2px; padding: 0; background: none; font-weight: 800; } .needs .short b { color: var(--red); } .needs .ok b { color: var(--ok); }
 
 .tasks .bar { height: 24px; margin: 4px 0; } .tasks .bar b { line-height: 24px; font-size: 14px; } .tasks p { display: flex; align-items: center; gap: 10px; font-size: 15px; } .tasks .finished { background: var(--ready); } .gets { display: inline-flex; flex-wrap: wrap; gap: 0 10px; }
-.bar.big { flex: none; height: 38px; } .bar.big b { line-height: 38px; font-size: 18px; } .lv { flex: none; width: 84px; white-space: nowrap; } .peek { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; }
+.bar.big { flex: none; height: 38px; } .bar.big b { line-height: 38px; font-size: 18px; } .next { padding: 10px; border-radius: 20px; background: var(--locked); } .next h3 { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 8px; font: 400 23px/1 var(--head); }
 
 .orders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px; padding: 16px; border-radius: 18px; background: var(--wood-d); }
 .order { min-height: 210px; padding: 16px 12px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--cream); border-radius: 6px; position: relative; box-shadow: 0 4px 0 #0003; }

@@ -231,17 +231,13 @@ function LevelUp({ s, level }: P & { level: number }) {
   );
 }
 
-/** Opens from the star in the corner: how far along this level is, and what the next ones bring. */
+/** Opens from the star in the corner: how far along this level is, and what the next one unlocks. */
 function Progress({ s }: P) {
-  const need = xpToNext(s.level), left = need - s.xp, later = [2, 3, 4].map(n => s.level + n);
+  const need = xpToNext(s.level);
   return (
     <Sheet title={`Level ${s.level}`} icon="xp">
       <div className="bar big"><i style={{ width: `${(s.xp / need) * 100}%` }} /><b>{s.xp.toLocaleString('en-GB')} / {need.toLocaleString('en-GB')} XP</b></div>
-      <p className="center muted">{left.toLocaleString('en-GB')} more to go. You earn XP from crops, animals, buildings, truck orders and tasks.</p>
-      <h3>Next, at level {s.level + 1}</h3>
-      <Unlocks list={levelUnlocks(s.level + 1)} />
-      <h3>After that</h3>
-      <ul className="list">{later.map(n => <li key={n}><b className="lv">Level {n}<br /><span className="muted">{xpToNext(n - 1).toLocaleString('en-GB')} XP</span></b><span className="peek">{levelUnlocks(n).filter(u => u.icon !== 'gem').map(u => <img key={u.name} src={asset(`icons/${u.icon}.webp`)} width={40} height={40} alt={u.name} title={u.name} />)}</span></li>)}</ul>
+      <section className="next"><h3><Icon id="lock" size={40} />Level {s.level + 1}</h3><Unlocks list={levelUnlocks(s.level + 1)} /></section>
     </Sheet>
   );
 }

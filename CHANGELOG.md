@@ -12,7 +12,7 @@ Newest first. The version at the top matches `package.json` and what players see
 - Build is sorted into Farm, Land, Goods, Animals and Decor
 - Rest the mouse on crops, buildings, pens or storage to see how they are getting on
 - The to-do message has gone. Tap Tasks to see what you are working on, how far along you are and what you get for it, then collect your reward
-- Tap your level star to see your exact XP, what the next level brings and what comes after that
+- Tap your level star to see your exact XP and what the next level unlocks
 - XP from crops, animals and buildings now pops up as you collect it
 - The Farmhouse shows what the next level brings as pictures
 - Hold down on a building or decoration to pick it up. Drag to move it, or press Rotate to turn it round
