@@ -1,4 +1,5 @@
 import { newGame, upgrade } from '@/core/engine';
+import type { Player } from '@/core/player';
 import { applyBatch, type Batch, type Reply, type Save } from '@/core/protocol';
 
 /** A sign in problem, worded for the player. An empty message means they changed their mind. */
@@ -6,14 +7,21 @@ export class AccountError extends Error {}
 /** The login they chose already has its own farm. `open` goes to it. */
 export class FarmTaken extends Error { constructor(readonly open: () => Promise<void>) { super('taken'); } }
 export interface Account {
-  info(): { guest: boolean; email: string | null; unconfirmed: boolean };
-  /** These two attach a login to the guest farm being played, which keeps its place. */
-  saveWithGoogle(): Promise<void>;
-  saveWithEmail(email: string, password: string): Promise<void>;
-  /** These change which farm is open, so call them through `game.leave`. */
-  openWithEmail(email: string, password: string): Promise<void>;
+  /** `none` means nobody has signed in or chosen to be a guest yet. */
+  info(): { kind: 'none' | 'guest' | 'member'; email: string | null; unconfirmed: boolean };
+  playAsGuest(): Promise<void>;
+  /** Google and register keep the farm if a guest is playing. */
+  google(): Promise<void>;
+  register(email: string, password: string, name: string): Promise<Player>;
+  /** Log in, sign out and remove change which farm is open, so while one is open call them through `game.leave`. */
+  logIn(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
   remove(): Promise<void>;
+  nameFree(name: string): Promise<boolean>;
+  /** Picks a farmer name if there isn't one, and records agreement to the current terms. */
+  finish(name?: string): Promise<Player>;
+  resendEmail(): Promise<void>;
+  emailConfirmed(): Promise<boolean>;
   resetPassword(email: string): Promise<void>;
 }
 export interface Backend {

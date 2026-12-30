@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { newGame } from '@/core/engine';
 import { applyBatch, type Batch, type Save } from '@/core/protocol';
-import { AccountError, type Backend } from '@/client/backend';
+import { LEGAL_VERSION, nameProblem, passwordChecks } from '@/core/player';
+import { AccountError, type Account, type Backend } from '@/client/backend';
 
 const NOW = 1_800_000_000_000;
 let save: Save, down = false;
+let kind: 'none' | 'guest' | 'member' = 'guest', player: { name: string; legal: string } | null = null;
+const load = vi.fn(async () => ({ state: save.state, seq: save.seq, now: Date.now(), rejected: [], player }));
 const backend: Backend = {
+  account: { info: () => ({ kind, email: null, unconfirmed: false }) } as Account,
   online: true,
-  load: async () => ({ state: save.state, seq: save.seq, now: Date.now(), rejected: [] }),
+  load,
   send: async (batch: Batch) => {
     if (down) throw new Error('offline');
     const r = applyBatch(save, batch, Date.now());
@@ -32,7 +36,8 @@ beforeEach(() => {
   vi.stubGlobal('location', { reload });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   reload.mockClear();
-  down = false;
+  down = false; kind = 'guest'; player = null;
+  load.mockClear();
   save = { state: newGame(NOW - 86_400_000, 7), seq: 0, client: '' };
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -62,4 +67,33 @@ test('a failed sign in leaves the farm playable', async () => {
   await expect(game.leave(async () => { throw new AccountError('no'); })).rejects.toThrow('no');
   expect(reload).not.toHaveBeenCalled();
   expect(game.dispatch({ type: 'harvest', plots: [ripe()] })).toBe(true);
+});
+
+test('nobody signed in sees the welcome screen, and no farm is made for them', async () => {
+  kind = 'none';
+  const game = await open();
+  expect(game.live).toBe(false);
+  expect(load).not.toHaveBeenCalled();
+  expect(game.dispatch({ type: 'harvest', plots: [0] })).toBe(false); // the farm behind it is only for show
+  kind = 'guest';
+  await game.enter();
+  expect(game.live).toBe(true);
+  expect(game.dispatch({ type: 'harvest', plots: [ripe()] })).toBe(true);
+});
+
+test('an account needs a farmer name and the latest terms, a guest does not', async () => {
+  expect((await open()).unfinished).toBe(false);
+  kind = 'member';
+  expect((await open()).unfinished).toBe(true);
+  player = { name: 'sunny', legal: '2020-01-01' };
+  expect((await open()).unfinished).toBe(true);
+  player = { name: 'sunny', legal: LEGAL_VERSION };
+  expect((await open()).unfinished).toBe(false);
+});
+
+test('farmer names and passwords follow the rules', () => {
+  for (const ok of ['sunny', 'Sunny_Acres', 'abc', 'a234567890123456']) expect(nameProblem(ok), ok).toBeNull();
+  for (const bad of ['', 'ab', 'a2345678901234567', 'two words', 'caf\u00e9', 'a/b', '../x', 'AWDLabs', 'admin']) expect(nameProblem(bad), bad).not.toBeNull();
+  expect(passwordChecks('Farmhouse1').every(c => c.ok)).toBe(true);
+  expect(passwordChecks('farmhouse').filter(c => c.ok)).toHaveLength(1);
 });

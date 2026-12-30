@@ -29,6 +29,8 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 
 - Buttons have a solid lower lip (`lip`) in the darker shade of their colour. Pressing one moves it down 3px.
 - Form fields are white with a `soft` outline, 48px tall, with the label above. Problems show in `red` right above the button.
+- Account screens are one centred card over the live island. Back sits top left, panels close at the top right.
+- The walkthrough lights up one thing at a time with a `gold` ring, and dims the rest with `veil`.
 - The Google button stays white with Google's own mark. Don't recolour it.
 - Interface shadows are hard and flat, like `lip-shadow`. Only an open panel gets a soft one, `panel-shadow`.
 - Corners are generous: `round-m` on buttons, `round-l` on rows and cells, `round-panel` on panels.

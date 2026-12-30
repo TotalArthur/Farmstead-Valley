@@ -107,7 +107,7 @@ export class FarmScene extends Phaser.Scene {
     cam.centerOn(c.x, c.y);
     this.clampCamera();
 
-    this.off.push(game.onAction((a, before, after) => this.react(a, before, after)), game.subscribe(() => this.sync()), ui.subscribe(() => this.sync()), ui.onLook(t => this.look(t)));
+    this.off.push(game.onAction((a, before, after) => this.react(a, before, after)), game.subscribe(() => this.sync()), ui.subscribe(() => this.sync()), ui.onLook(t => this.look(t)), ui.onFind(t => this.find(t)));
     this.events.once('shutdown', () => this.off.forEach(f => f()));
     this.events.once('destroy', () => this.off.forEach(f => f()));
     this.sync();
@@ -317,7 +317,7 @@ export class FarmScene extends Phaser.Scene {
 
   private syncArrow(s: GameState, now: number, hide: boolean) {
     const goal = currentGoal(s), { panel, seed } = ui.get();
-    const show = isTutorial(goal) && !panel && !seed && !hide && !this.gesture;
+    const show = game.live && ui.get().tour === null && !ui.get().screen && isTutorial(goal) && !panel && !seed && !hide && !this.gesture;
     this.arrow.setVisible(!!show);
     if (!show || !goal) return;
     let p: Point;
@@ -434,6 +434,14 @@ export class FarmScene extends Phaser.Scene {
     }
     const at = target === 'field' ? this.bedAt(s, 0) : this.centre(s, target);
     if (at) this.panTo(at.x, at.z);
+  }
+  /** Where the field or a building is on the page, for the walkthrough's spotlight. */
+  private find(target: string) {
+    const s = game.state, keys = target === 'field' ? s?.plots.map((_, i) => `plot:${i}`) : [target, `${target}:front`], view = this.cameras.main.worldView, k = this.cameras.main.zoom * this.scale.zoom;
+    const b = (keys ?? []).flatMap(id => this.things.get(id)?.main.getBounds() ?? []);
+    if (!b.length) return null;
+    const x = Math.min(...b.map(r => r.x)), y = Math.min(...b.map(r => r.y)), right = Math.max(...b.map(r => r.right)), bottom = Math.max(...b.map(r => r.bottom));
+    return { x: (x - view.x) * k, y: (y - view.y) * k, w: (right - x) * k, h: (bottom - y) * k };
   }
   private panTo(x: number, z: number) { const p = this.iso(x, z, heights[1]); this.cameras.main.pan(p.x, p.y, 700, 'Sine.easeInOut'); }
 

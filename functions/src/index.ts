@@ -1,9 +1,10 @@
 import { randomInt } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { newGame, upgrade, type Action } from '../../src/core/engine';
+import { nameProblem, type Player } from '../../src/core/player';
 import { applyBatch, MAX_BATCH, type Batch, type Reply, type Save } from '../../src/core/protocol';
 
 initializeApp();
@@ -28,11 +29,45 @@ async function stillHere(uid: string) {
   }
 }
 
-/** Deletes the player's login and farm. The login goes first, so nothing can bring the farm back. */
+const readName = (raw: unknown) => {
+  const problem = typeof raw === 'string' ? nameProblem(raw) : 'Pick a farmer name.';
+  if (problem) throw new HttpsError('invalid-argument', problem);
+  return raw as string;
+};
+const nameDoc = (name: string) => db.doc(`names/${name.toLowerCase()}`);
+
+/** Lets the sign up form say early if a farmer name is taken. Says nothing about who has it. */
+export const nameFree = onCall<{ name?: unknown }>({ region: 'europe-west2', maxInstances: 5 }, async ({ auth, data }) => {
+  const held = await nameDoc(readName(data?.name)).get();
+  return { free: !held.exists || held.get('uid') === auth?.uid };
+});
+
+/** Finishes an account: keeps a farmer name for one player only, and records which terms they agreed to. */
+export const join = onCall<{ name?: unknown; legal?: unknown }, Promise<Player>>({ region: 'europe-west2', maxInstances: 5 }, async ({ auth, data }) => {
+  if (!auth || auth.token.firebase?.sign_in_provider === 'anonymous') throw new HttpsError('unauthenticated', 'Create an account first.');
+  const legal = data?.legal;
+  if (typeof legal !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(legal)) throw new HttpsError('invalid-argument', 'You need to agree to the terms.');
+  const wanted = data?.name === undefined ? null : readName(data.name), ref = db.doc(`players/${auth.uid}`);
+  await stillHere(auth.uid);
+  return db.runTransaction(async tx => {
+    const old = (await tx.get(ref)).data() as Player | undefined, name = wanted ?? readName(old?.name);
+    const held = await tx.get(nameDoc(name));
+    if (held.exists && held.get('uid') !== auth.uid) throw new HttpsError('already-exists', 'That farmer name is taken.');
+    if (old && old.name.toLowerCase() !== name.toLowerCase()) tx.delete(nameDoc(old.name));
+    tx.set(nameDoc(name), { uid: auth.uid });
+    tx.set(ref, { name, legal, agreedAt: FieldValue.serverTimestamp() });
+    return { name, legal };
+  });
+});
+
+/** Deletes the player's login, farm and farmer name. The login goes first, so nothing can bring them back. */
 export const leave = onCall({ region: 'europe-west2', maxInstances: 5 }, async ({ auth }) => {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.');
   await getAuth().deleteUser(auth.uid).catch(e => { if (e?.code !== 'auth/user-not-found') throw e; });
-  await db.doc(`farms/${auth.uid}`).delete();
+  const player = db.doc(`players/${auth.uid}`), name = (await player.get()).get('name') as string | undefined, bin = db.batch();
+  bin.delete(db.doc(`farms/${auth.uid}`)); bin.delete(player);
+  if (name) bin.delete(nameDoc(name));
+  await bin.commit();
   return { done: true };
 });
 
@@ -46,11 +81,11 @@ export const play = onCall<{ owner?: unknown; batch?: unknown }, Promise<Reply>>
   if (data?.owner !== undefined && data.owner !== auth.uid) throw new HttpsError('failed-precondition', 'You are signed in to a different farm.');
   const batch = readBatch(data?.batch), ref = db.doc(`farms/${auth.uid}`);
   return db.runTransaction(async tx => {
-    const now = Date.now(), snap = await tx.get(ref);
+    const now = Date.now(), snap = await tx.get(ref), who = batch ? null : await tx.get(db.doc(`players/${auth.uid}`));
     if (!snap.exists) await stillHere(auth.uid);
     const save: Save = snap.exists ? readSave(snap.data() as Save) : { state: newGame(now, randomInt(2 ** 32)), seq: 0, client: '' };
     const reply: Reply = batch ? applyBatch(save, batch, now) : { state: save.state, seq: save.seq, now, rejected: [] };
     if (!snap.exists || reply.seq !== save.seq) tx.set(ref, { state: reply.state, seq: reply.seq, client: batch?.client ?? '' });
-    return reply;
+    return who ? { ...reply, player: who.exists ? { name: who.get('name'), legal: who.get('legal') } : null } : reply;
   });
 });

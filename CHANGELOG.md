@@ -5,19 +5,24 @@ Newest first. The version at the top matches `package.json` and what players see
 ## 0.0.2 (2026-12-30)
 
 ### For players
-- Save my farm: add a Google or email login and open your farm on any device. The farm you already have stays exactly as it is
-- Open my farm: sign in on a new device to carry on
+- A welcome screen where you can create an account, log in or play as a guest
+- Accounts have a farmer name, an email and a strong password, or you can use Google
+- Guests can save the farm they already have to an account at any time, then open it on any device
+- A quick walkthrough shows new players round the farm. You can see it again from Settings
 - Forgotten passwords can be reset by email
-- Sign out, or delete your farm and login for good, from Settings
+- Sign out, or delete your farm and account for good, from Settings
 - A small dot on the menu reminds guests to save their farm
-- There is now a privacy page
+- Terms of Use and a Privacy Policy, which open inside the game
 
 ### Behind the scenes
 - The server refuses moves meant for a different farm, so changing login can't mix two farms up
-- Deleting an account removes the login and the farm together
+- Each farmer name belongs to one player. The server checks it and hands it back when an account is deleted
+- Deleting an account removes the login, farm and farmer name together
+- Players with an account are asked to agree again if the terms change. That date is `LEGAL_VERSION` in `src/core/player.ts`
 
 ### Known gaps
-- The privacy page needs a contact address before a public launch
+- The terms and privacy policy need a contact address, and a proper legal check, before a public launch
+- Farmer names are not checked for rude words yet
 - Guest farms that get left behind are not cleaned up yet
 
 ## 0.0.1 (2026-12-30)

@@ -1,4 +1,5 @@
-import { AccountPanel, AccountSettings } from './Account';
+import { AccountSettings } from './Account';
+import { TourOffer } from './Tour';
 import { useState } from 'react';
 import {
   ANIMALS, BALANCE, BUILDINGS, CROPS, FARMHOUSE, ITEMS, MAX_FARMHOUSE, RECIPES, sellPrice, storageCap, storageUpgrade, timeLeft,
@@ -227,7 +228,7 @@ function LevelUp({ s, level }: P & { level: number }) {
       {news.length > 0 && <><p className="center"><b>New for you</b></p><ul className="grid">{news.map(i => <li key={i}><div className="cell"><Icon id={i} size={64} /><span>{ITEMS[i].name}</span></div></li>)}</ul></>}
       {permits(s) > 0 && <div className="permit"><Icon id="land" size={72} /><p><b>Land permit earned.</b> Tap a flag on the map to choose where your farm grows{landCost(s) ? '' : '. The first one is free'}.</p></div>}
       <Button onClick={() => { ui.open(null); if (permits(s) > 0) ui.look('land'); }}>{permits(s) > 0 ? 'Choose my land' : 'Back to the farm'}</Button>
-      {level >= 3 && game.backend?.account?.info().guest && <Button tone="blue" onClick={() => ui.open({ kind: 'account' })}>Save my farm</Button>}
+      {level >= 3 && game.backend?.account?.info().kind === 'guest' && <Button tone="blue" onClick={() => ui.set({ panel: null, screen: 'register' })}>Save my farm</Button>}
     </Sheet>
   );
 }
@@ -238,8 +239,10 @@ function Settings() {
     <Sheet title="Settings">
       <Button tone="blue" onClick={() => { setMuted(!muted); set(!muted); }}>{muted ? 'Turn sound on' : 'Turn sound off'}</Button>
       {game.backend?.account ? <AccountSettings /> : <p className="muted">Your farm is saved in this browser only. Clearing site data will remove it.</p>}
+      <Button tone="plain" onClick={() => ui.set({ panel: null, tour: 0 })}>Show me around</Button>
       {game.backend?.reset && (sure ? <div className="row"><p className="grow">This wipes the whole farm for good.</p><Button tone="pink" onClick={() => game.resetLocal()}>Wipe it</Button><Button tone="plain" onClick={() => setSure(false)}>Keep it</Button></div>
         : <Button tone="plain" onClick={() => setSure(true)}>Start a new farm</Button>)}
+      <div className="row links"><button className="link" onClick={() => ui.set({ legal: 'terms' })}>Terms of Use</button><button className="link" onClick={() => ui.set({ legal: 'privacy' })}>Privacy Policy</button></div>
       <p className="muted">Farmstead Valley by AWD Labs<br />Version {VERSION} (alpha)</p>
     </Sheet>
   );
@@ -251,7 +254,7 @@ export function PanelView({ s, panel, seed }: P & { panel: Panel; seed: string |
     case 'build': return <Build s={s} />;
     case 'farmhouse': return <Farmhouse s={s} />;
     case 'settings': return <Settings />;
-    case 'account': return game.backend?.account?.info().guest ? <AccountPanel /> : <Settings />;
+    case 'tour': return <TourOffer />;
     case 'store': return <Store s={s} tab={panel.tab} />;
     case 'building': return <BuildingPanel s={s} id={panel.id} />;
     case 'pen': return <Pen s={s} id={panel.id} />;

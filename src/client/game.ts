@@ -1,6 +1,13 @@
-import { act, RuleError, settle, type Action, type GameState } from '@/core/engine';
+import { act, newGame, RuleError, settle, type Action, type GameState } from '@/core/engine';
+import { LEGAL_VERSION, type Player } from '@/core/player';
 import { MAX_BATCH } from '@/core/protocol';
 import { AccountError, openBackend, type Backend } from './backend';
+
+const TOURED = 'fv:toured';
+export const rememberTour = () => { try { localStorage.setItem(TOURED, '1'); } catch { /* it may show again */ } };
+const forgetTour = () => { try { localStorage.removeItem(TOURED); } catch { /* storage blocked */ } };
+/** A brand new farm that hasn't been shown round yet. */
+export const wantsTour = (s: GameState) => { try { return s.level === 1 && !s.stats.harvest && !localStorage.getItem(TOURED); } catch { return false; } };
 
 type Listener = () => void;
 const clientId = Math.random().toString(36).slice(2);
@@ -12,6 +19,9 @@ const clientId = Math.random().toString(36).slice(2);
 class GameClient {
   state: GameState | null = null;
   backend: Backend | null = null;
+  player: Player | null = null;
+  /** False on the welcome screen, where the farm is only for show. */
+  live = false;
   offline = false;
   error: string | null = null;
   private confirmed: GameState | null = null;
@@ -38,9 +48,9 @@ class GameClient {
     if (this.started) return;
     this.started = true;
     try {
-      this.backend = await openBackend();
-      await this.refresh();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.backend?.online) void this.refresh().catch(() => this.lost()); });
+      this.backend ??= await openBackend();
+      if (this.backend.account?.info().kind === 'none') { this.state = newGame(Date.now(), 7); this.emit(); } else await this.enter();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && this.live && this.backend?.online) void this.refresh().catch(() => this.lost()); });
       setInterval(() => this.tick(), 1000);
     } catch (e) {
       console.error(e);
@@ -49,13 +59,20 @@ class GameClient {
       this.emit();
     }
   }
+  /** Open the farm of whoever is signed in. */
+  async enter() { await this.refresh(); this.emit(); }
+  /** An account still needs a farmer name, or hasn't agreed to the latest terms. */
+  get unfinished() { return this.live && this.backend?.account?.info().kind === 'member' && this.player?.legal !== LEGAL_VERSION; }
+  setPlayer(player: Player) { this.player = player; this.changed(); }
   private async refresh() {
     if (this.closed || this.sending || this.pending.length) return;
     const r = await this.backend!.load();
     if (this.sending || this.pending.length) return; // the player acted while we were asking
+    if (r.player !== undefined) this.player = r.player;
     this.accept(r.state, r.seq, r.now);
   }
   private accept(state: GameState, seq: number, now: number) {
+    this.live = true; // only a real farm gets here
     this.confirmed = state;
     this.seq = seq;
     // Ignores travel time, so our clock runs a touch behind the server and never ahead of it.
@@ -76,7 +93,7 @@ class GameClient {
 
   /** Returns true if the rules allowed it. Shows the reason if not. */
   dispatch(a: Action): boolean {
-    if (!this.state || this.closed) return false;
+    if (!this.state || !this.live || this.closed) return false;
     if (this.offline) { this.notice('No connection. Trying to get back to your farm.'); return false; }
     const before = this.state;
     try {
@@ -125,9 +142,10 @@ class GameClient {
     }
     this.closed = true;
     try { await go(); } catch (e) { this.closed = false; throw e; }
+    forgetTour();
     location.reload();
   }
-  resetLocal() { this.backend?.reset?.(); location.reload(); }
+  resetLocal() { this.backend?.reset?.(); forgetTour(); location.reload(); }
 }
 
 export const game = new GameClient();

@@ -2,7 +2,7 @@ import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { game } from './game';
 
 export type Panel =
-  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' } | { kind: 'account' }
+  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' } | { kind: 'tour' }
   | { kind: 'store'; tab: 'silo' | 'barn' } | { kind: 'building'; id: string } | { kind: 'pen'; id: string }
   | { kind: 'plot'; index: number } | { kind: 'seeds'; index?: number } | { kind: 'level'; level: number }
   | { kind: 'land'; parcel: number };
@@ -13,7 +13,14 @@ export type Edit =
   | { tool: 'remove'; key?: string }
   | { tool: 'place'; target: string; x: number; z: number };
 
-let state: { panel: Panel | null; seed: string | null; edit: Edit | null } = { panel: null, seed: null, edit: null };
+/** Account screens, which cover everything. Follows welcome, sign up, confirm email. */
+export type Screen = 'welcome' | 'register' | 'email' | 'login' | 'forgot' | 'verify';
+export type Legal = 'terms' | 'privacy';
+interface Ui { panel: Panel | null; seed: string | null; edit: Edit | null; screen: Screen | null; legal: Legal | null; /** Step of the walkthrough. */ tour: number | null }
+export interface Box { x: number; y: number; w: number; h: number }
+
+let state: Ui = { panel: null, seed: null, edit: null, screen: null, legal: null, tour: null };
+let finder: ((target: string) => Box | null) | null = null;
 const listeners = new Set<() => void>();
 const lookers = new Set<(target: string) => void>();
 export const ui = {
@@ -25,10 +32,14 @@ export const ui = {
   /** Ask the camera to show something: a building id, `field` or `land`. */
   look(target: string) { lookers.forEach(f => f(target)); },
   onLook(f: (target: string) => void) { lookers.add(f); return () => { lookers.delete(f); }; },
+  /** Where something on the farm is on the page right now. The scene answers. */
+  find: (target: string) => finder?.(target) ?? null,
+  onFind(f: (target: string) => Box | null) { finder = f; return () => { if (finder === f) finder = null; }; },
   subscribe(f: () => void) { listeners.add(f); return () => { listeners.delete(f); }; },
 };
 export const useUi = () => useSyncExternalStore(ui.subscribe, ui.get, ui.get);
 export const useGame = () => useSyncExternalStore(game.subscribe, () => game.state, () => null);
+export const useLive = () => useSyncExternalStore(game.subscribe, () => game.live, () => false);
 export const useStatus = () => useSyncExternalStore(game.subscribe, () => (game.error ? 'error' : game.offline ? 'offline' : game.state ? 'ok' : 'loading'), () => 'loading');
 
 /** Re-render twice a second and return game time, for countdowns. */
