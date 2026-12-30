@@ -74,7 +74,7 @@ export default function Game() {
         {panel && !front && <PanelView key={panel.kind + ('id' in panel ? panel.id : '')} s={s} panel={panel} />}
       </> : <div className="splash"><img src={asset('icons/farmhouse1.webp')} alt="" width={220} /><h1>Farmstead Valley</h1>
         {status === 'error' ? <><p>{game.error}</p><button className="btn green" onClick={() => void game.start()}>Try again</button></> : <p>Opening the gate</p>}</div>}
-      {legal && <div className="top"><Sheet title={LEGAL[legal].title} onClose={() => ui.set({ legal: null })}><div className="legal">{LEGAL[legal].body}</div></Sheet></div>}
+      {legal && <div className="top"><Sheet full title={LEGAL[legal].title} onClose={() => ui.set({ legal: null })}><div className="legal">{LEGAL[legal].body}</div></Sheet></div>}
       {status === 'offline' && <p className="offline" role="status">No connection. Trying to get back to your farm.</p>}
       {toast && <p key={toast.id} className="toast" role="status">{toast.text}</p>}
     </main>
