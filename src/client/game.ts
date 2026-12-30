@@ -1,7 +1,8 @@
-import { act, newGame, RuleError, settle, type Action, type GameState } from '@/core/engine';
+import { act, RuleError, settle, type Action, type GameState } from '@/core/engine';
 import { LEGAL_VERSION, type Player } from '@/core/player';
 import { MAX_BATCH } from '@/core/protocol';
 import { AccountError, openBackend, type Backend } from './backend';
+import { showFarm } from './showfarm';
 
 type Listener = () => void;
 const clientId = Math.random().toString(36).slice(2);
@@ -43,7 +44,7 @@ class GameClient {
     this.started = true;
     try {
       this.backend ??= await openBackend();
-      if (this.backend.account?.info().kind === 'none') { this.state = newGame(Date.now(), 7); this.emit(); } else await this.enter();
+      if (this.backend.account?.info().kind === 'none') { this.state = showFarm(Date.now()); this.emit(); } else await this.enter();
       document.addEventListener('visibilitychange', () => { if (!document.hidden && this.live && this.backend?.online) void this.refresh().catch(() => this.lost()); });
       setInterval(() => this.tick(), 1000);
     } catch (e) {

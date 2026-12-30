@@ -219,7 +219,7 @@ function Finish({ account }: { account: Account }) {
 export function Auth({ account, screen }: { account: Account; screen: Screen | 'finish' }) {
   const guest = account.info().kind === 'guest';
   return (
-    <div className={`auth ${screen}`}>
+    <div className={`auth ${screen} ${game.live ? '' : 'dream'}`}>
       {screen === 'welcome' ? <Welcome /> : screen === 'register' ? <Register account={account} guest={guest} /> : screen === 'email' ? <Email account={account} />
         : screen === 'login' ? <LogIn account={account} guest={guest} /> : screen === 'forgot' ? <Forgot account={account} /> : screen === 'verify' ? <Verify account={account} /> : <Finish account={account} />}
     </div>

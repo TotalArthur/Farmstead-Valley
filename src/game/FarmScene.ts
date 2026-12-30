@@ -7,6 +7,7 @@ import {
 } from '@/core/land';
 import { game } from '@/client/game';
 import { play } from '@/client/sound';
+import { evening } from './evening';
 import { BASE, clock, file, ui, type Box, type Edit } from '@/client/ui';
 
 type Img = Phaser.GameObjects.Image;
@@ -50,6 +51,8 @@ export class FarmScene extends Phaser.Scene {
   private pinch: { span: number; x: number; y: number } | null = null;
   private glide = new Phaser.Math.Vector2();
   private off: (() => void)[] = [];
+  /** Runs the scene behind the login screens. Not there in a real farm. */
+  private show: ((time: number) => void) | null = null;
   private lastSync = 0;
   private lastPan = 0;
   private gridFor = '';
@@ -109,6 +112,7 @@ export class FarmScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.off.forEach(f => f()));
     this.events.once('destroy', () => this.off.forEach(f => f()));
     this.sync();
+    if (!game.live) this.startShow();
   }
 
   // ---------- placing things ----------
@@ -233,7 +237,7 @@ export class FarmScene extends Phaser.Scene {
       if (t && t.tint !== tint) { t.tint = tint; t.main.setTint(tint); }
     }
     this.syncMarks(s, edit);
-    this.syncBubbles(s, now, !!edit);
+    this.syncBubbles(s, now, !!edit || !game.live);
   }
 
   /** Let the level up message have its moment, then show the new land once it is closed. */
@@ -325,7 +329,7 @@ export class FarmScene extends Phaser.Scene {
     const hand = ui.get().hand, now = game.now(), feeding = hand?.tool === 'feed' && hand.id === id;
     herd.forEach((a, i) => {
       const fed = s.pens[id][i], icon = animalReady(id, fed, now) ? ANIMALS[id].makes : feeding && fed === null ? ANIMALS[id].feed : null;
-      a.pip.setVisible(!!icon && !ui.get().edit).setScale(this.bubbleScale() * 0.74);
+      a.pip.setVisible(!!icon && game.live && !ui.get().edit).setScale(this.bubbleScale() * 0.74);
       if (icon) { (a.pip.list[1] as Img).setTexture(`i_${icon}`).setDisplaySize(72, 72); (a.pip.list[0] as Img).setTint(icon === ANIMALS[id].makes ? 0xf8d24a : 0xffffff); } // gold means ready
       if (!a.img.getData('hop')) this.stand(id, a, a.x, a.z, 0);
     });
@@ -729,7 +733,22 @@ export class FarmScene extends Phaser.Scene {
     this.handAt = null; this.reach(p);
   }
 
+  /** Behind the login screens: sunset to morning, a wandering camera and a busy truck. */
+  private startShow() {
+    const o = this.origin, still = reduced(), c = this.iso(15, 15, heights[1]), cam = this.cameras.main;
+    const sky = evening(this, [...this.things.values()].map(t => t.main), { x: c.x, y: c.y, w: o.w + 5200, h: o.h + 5200 }, still), start = this.time.now;
+    cam.setZoom(this.zoomRange().start * 0.92);
+    this.show = time => {
+      const t = still ? 0 : (time - start) / 1000, p = this.iso(15 + Math.sin(t / 15) * 3.2, 14.5 + Math.sin(t / 11) * 3, heights[1]);
+      cam.centerOn(p.x, p.y);
+      this.clampCamera();
+      sky(time - start);
+    };
+    if (!still) { this.time.delayedCall(1500, () => this.drive()); this.time.addEvent({ delay: 9000, loop: true, callback: () => this.drive() }); }
+  }
+
   update(time: number, delta: number) {
+    this.show?.(time);
     if (time - this.lastSync > 500) this.sync();
     if (!reduced()) { this.waves[0].tilePositionX += delta * 0.004; this.waves[1].tilePositionX -= delta * 0.007; this.waves[1].tilePositionY += delta * 0.003; }
     const bob = Math.sin(time / 260) * 5;

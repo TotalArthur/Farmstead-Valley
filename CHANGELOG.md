@@ -2,6 +2,14 @@
 
 Newest first. The version at the top matches `package.json` and what players see in Settings.
 
+## 0.0.4 (2026-12-30)
+
+### For players
+- The login screens sit over a busy, finished farm that goes from sunset to night and round to morning, with lanterns, fireflies and smoking chimneys
+
+### Behind the scenes
+- That farm lives in `src/client/showfarm.ts` and its lighting in `src/game/evening.ts`. It is only for show and never saved
+
 ## 0.0.3 (2026-12-30)
 
 ### For players

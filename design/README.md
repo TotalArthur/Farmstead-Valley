@@ -29,7 +29,7 @@ Farmstead Valley is a small farming game on a sunny island, made by AWD Labs. Ev
 
 - Buttons have a solid lower lip (`lip`) in the darker shade of their colour. Pressing one moves it down 3px.
 - Form fields are white with a `soft` outline, 48px tall, with the label above. Problems show in `red` right above the button.
-- Account screens are one centred card over the live island. Back sits top left, panels close at the top right.
+- Account screens are one centred card. Signed out, a finished farm drifts behind it from sunset to morning with no veil over it. Back sits top left, panels close at the top right.
 - The guide never dims or blocks the farm. Dottie says one short line, a red arrow points at the next thing to touch, and a hand shows a drag.
 - Tools pop up beside what was tapped, and are carried under the finger at 84px. Dragging does the work, tapping only chooses.
 - The Google button stays white with Google's own mark. Don't recolour it.
