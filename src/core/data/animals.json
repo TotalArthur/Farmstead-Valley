@@ -1,0 +1,5 @@
+{
+  "hen": { "name": "Hen", "pen": "Hen coop",    "feed": "chickenFeed", "makes": "egg",     "seconds": 90,   "xp": 2, "farmhouse": 1, "penCoins": 0,   "penSeconds": 0,    "price": 40,  "caps": [2, 3, 4, 4, 5, 5, 6, 6, 6, 6] },
+  "cow": { "name": "Cow", "pen": "Cow pasture", "feed": "cowFeed",     "makes": "milk",    "seconds": 600,  "xp": 4, "farmhouse": 3, "penCoins": 300, "penSeconds": 300,  "price": 120, "caps": [0, 0, 2, 3, 3, 4, 4, 5, 5, 5] },
+  "pig": { "name": "Pig", "pen": "Pig wallow",  "feed": "pigFeed",     "makes": "truffle", "seconds": 2400, "xp": 8, "farmhouse": 6, "penCoins": 2200, "penSeconds": 1800, "price": 300, "caps": [0, 0, 0, 0, 0, 2, 3, 4, 5, 5] }
+}

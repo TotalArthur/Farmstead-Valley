@@ -1,0 +1,12 @@
+[
+  { "coins": 0,     "seconds": 0,     "level": 1,  "plots": 6,  "builders": 1 },
+  { "coins": 80,    "seconds": 20,    "level": 1,  "plots": 9,  "builders": 1 },
+  { "coins": 250,   "seconds": 120,   "level": 3,  "plots": 12, "builders": 1 },
+  { "coins": 600,   "seconds": 600,   "level": 5,  "plots": 15, "builders": 2 },
+  { "coins": 1400,  "seconds": 1800,  "level": 7,  "plots": 18, "builders": 2 },
+  { "coins": 3000,  "seconds": 3600,  "level": 9,  "plots": 21, "builders": 2 },
+  { "coins": 6000,  "seconds": 7200,  "level": 11, "plots": 24, "builders": 2 },
+  { "coins": 11000, "seconds": 14400, "level": 13, "plots": 26, "builders": 3 },
+  { "coins": 19000, "seconds": 28800, "level": 15, "plots": 28, "builders": 3 },
+  { "coins": 32000, "seconds": 43200, "level": 18, "plots": 30, "builders": 3 }
+]

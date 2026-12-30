@@ -1,0 +1,8 @@
+{
+  "wheat":     { "level": 1,  "seconds": 120,   "seedCost": 0,  "yield": 2, "xp": 1 },
+  "corn":      { "level": 2,  "seconds": 300,   "seedCost": 2,  "yield": 2, "xp": 2 },
+  "carrot":    { "level": 4,  "seconds": 600,   "seedCost": 4,  "yield": 2, "xp": 3 },
+  "sugarcane": { "level": 5,  "seconds": 1800,  "seedCost": 6,  "yield": 2, "xp": 5 },
+  "tomato":    { "level": 8,  "seconds": 3600,  "seedCost": 10, "yield": 2, "xp": 8 },
+  "pineapple": { "level": 10, "seconds": 10800, "seedCost": 18, "yield": 2, "xp": 14 }
+}

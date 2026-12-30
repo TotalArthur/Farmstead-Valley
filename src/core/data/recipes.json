@@ -1,0 +1,15 @@
+{
+  "chickenFeed":   { "building": "feedMill",  "level": 1,  "seconds": 30,   "makes": 2, "xp": 1,  "needs": { "wheat": 2 } },
+  "cowFeed":       { "building": "feedMill",  "level": 3,  "seconds": 120,  "makes": 2, "xp": 2,  "needs": { "corn": 2, "wheat": 1 } },
+  "pigFeed":       { "building": "feedMill",  "level": 7,  "seconds": 300,  "makes": 2, "xp": 3,  "needs": { "carrot": 2, "corn": 1 } },
+  "bread":         { "building": "bakery",    "level": 1,  "seconds": 120,  "makes": 1, "xp": 3,  "needs": { "wheat": 3 } },
+  "cornbread":     { "building": "bakery",    "level": 3,  "seconds": 600,  "makes": 1, "xp": 7,  "needs": { "corn": 2, "egg": 2 } },
+  "carrotCake":    { "building": "bakery",    "level": 6,  "seconds": 1800, "makes": 1, "xp": 14, "needs": { "carrot": 3, "egg": 1, "sugar": 1 } },
+  "tomatoTart":    { "building": "bakery",    "level": 9,  "seconds": 2700, "makes": 1, "xp": 22, "needs": { "tomato": 2, "wheat": 2, "cheese": 1 } },
+  "pineappleCake": { "building": "bakery",    "level": 11, "seconds": 3600, "makes": 1, "xp": 30, "needs": { "pineapple": 2, "sugar": 1, "cream": 2 } },
+  "sugar":         { "building": "sugarMill", "level": 5,  "seconds": 600,  "makes": 1, "xp": 5,  "needs": { "sugarcane": 2 } },
+  "syrup":         { "building": "sugarMill", "level": 7,  "seconds": 1200, "makes": 1, "xp": 9,  "needs": { "sugarcane": 4 } },
+  "cream":         { "building": "dairy",     "level": 7,  "seconds": 600,  "makes": 1, "xp": 5,  "needs": { "milk": 1 } },
+  "butter":        { "building": "dairy",     "level": 8,  "seconds": 1200, "makes": 1, "xp": 8,  "needs": { "milk": 2 } },
+  "cheese":        { "building": "dairy",     "level": 9,  "seconds": 2400, "makes": 1, "xp": 12, "needs": { "milk": 3 } }
+}

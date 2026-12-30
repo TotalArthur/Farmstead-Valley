@@ -1,0 +1,52 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { ITEMS, gemCost, type Bag } from '@/core/config';
+import type { Action, GameState } from '@/core/engine';
+import { game } from '@/client/game';
+import { play } from '@/client/sound';
+import { asset, clock, ui } from '@/client/ui';
+
+export const Icon = ({ id, size = 40 }: { id: string; size?: number }) =>
+  <img src={asset(`icons/${id}.webp`)} width={size} height={size} alt="" draggable={false} />;
+export const Coins = ({ n, short }: { n: number; short?: boolean }) =>
+  <span className={short ? 'price short' : 'price'}><Icon id="coin" size={24} />{n === 0 ? 'Free' : n.toLocaleString('en-GB')}</span>;
+export const Gems = ({ n }: { n: number }) => <span className="price"><Icon id="gem" size={22} />{n}</span>;
+
+export function Button({ children, onClick, tone = 'green', disabled, label }: { children: ReactNode; onClick: () => void; tone?: 'green' | 'blue' | 'pink' | 'plain'; disabled?: boolean; label?: string }) {
+  return <button className={`btn ${tone}`} disabled={disabled} aria-label={label} onClick={() => { play('tap'); onClick(); }}>{children}</button>;
+}
+export const act = (a: Action) => game.dispatch(a);
+
+export function Rush({ ms, kind, id }: { ms: number; kind: 'plot' | 'building' | 'works' | 'pen' | 'order'; id: string }) {
+  return ms > 0 ? <Button tone="pink" label={`Finish now for ${gemCost(ms)} gems`} onClick={() => act({ type: 'rush', kind, id })}>Finish now <Gems n={gemCost(ms)} /></Button> : null;
+}
+export const Bar = ({ left, total, label }: { left: number; total: number; label?: string }) =>
+  <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((1 - left / total) * 100)}>
+    <i style={{ width: `${(1 - left / total) * 100}%` }} /><b>{label ?? clock(left)}</b>
+  </div>;
+
+/** What something needs against what the player has. */
+export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: number }) => (
+  <ul className="needs">{Object.entries(bag).map(([id, n]) => {
+    const have = s.inv[id] ?? 0;
+    return <li key={id} className={have >= n ? 'ok' : 'short'} title={ITEMS[id].name}><Icon id={id} size={size} /><b>{have}/{n}</b><span className="sr">{ITEMS[id].name}</span></li>;
+  })}</ul>
+);
+
+export function Sheet({ title, icon, children, wide }: { title: string; icon?: string; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const last = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') ui.open(null); };
+    addEventListener('keydown', key);
+    return () => { removeEventListener('keydown', key); last?.focus?.(); };
+  }, []);
+  return (
+    <div className="veil" onPointerDown={e => { if (e.target === e.currentTarget) ui.open(null); }}>
+      <div className={wide ? 'sheet wide' : 'sheet'} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+        <header>{icon && <Icon id={icon} size={52} />}<h2>{title}</h2><button className="close" aria-label="Close" onClick={() => { play('tap'); ui.open(null); }} /></header>
+        <div className="body">{children}</div>
+      </div>
+    </div>
+  );
+}
