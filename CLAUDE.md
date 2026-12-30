@@ -5,12 +5,12 @@ An island farming game by AWD Labs. Web first: Phaser 4, Next.js static export, 
 ## Every update
 
 1. Start a branch from the latest `main`. Never commit straight to `main`.
-2. Make the change, with tests for any new rule.
+2. Make the change, with tests for any new rule. If it affects the terms or privacy policy, update them in the same change (see below).
 3. Bump the version in `package.json`, then run `npm install --package-lock-only`.
 4. Add an entry at the top of `CHANGELOG.md`: `## 0.0.2 (YYYY-MM-DD)`. Write "For players" in plain words, then "Behind the scenes" and "Known gaps" if there are any.
 5. Run `npm run typecheck`, `npm test`, `npm run build` and `npm run functions:build`. All must pass.
 6. Look at the change in a real browser, at desktop and phone size, before calling it done.
-7. Open a draft pull request. Say what changed, what was tested and what was not.
+7. Open a draft pull request. Say what changed, what was tested and what was not, and whether the terms or privacy policy changed.
 8. The owner merges and puts it live with `npm run deploy`. Don't deploy, or touch the live database, unless asked.
 
 ## Version numbers
@@ -19,6 +19,18 @@ An island farming game by AWD Labs. Web first: Phaser 4, Next.js static export, 
 - Alpha is `0.0.x`. Every merged update adds one: 0.0.1, 0.0.2, 0.0.3.
 - `0.1.0` is the first open beta and `1.0.0` is the full launch. Only the owner decides those.
 - The version must always show in Settings.
+
+## Terms and privacy policy
+
+Check both on every update. Anything new that makes either one wrong or incomplete must update the words in the same pull request, never later.
+
+- **Privacy policy:** anything that collects, stores, shares or shows player details. For example adverts, analytics, cookies, crash reports, push notifications, a new login method, a new outside service, or a change to where data is kept or for how long.
+- **Terms of Use:** anything that changes what players can do or agree to. For example buying things, adverts, chat, trading, friends, leaderboards, prizes, age limits or banning.
+- The words live in `src/ui/Legal.tsx`. The game panels and the `/terms` and `/privacy` pages both use them. Say only what the game really does.
+- Change the "Last updated" date on the page that changed.
+- If the change matters to players, also set `LEGAL_VERSION` in `src/core/player.ts` to the new date, so everyone is asked to agree again. Fixing a typo doesn't need that.
+- Add a line to `CHANGELOG.md` under "For players".
+- Tell the owner in plain words what changed and why. For adverts, payments, children or anything unclear, say it needs a proper legal check before it goes live.
 
 ## Never break these
 
