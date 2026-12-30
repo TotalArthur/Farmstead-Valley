@@ -1,11 +1,11 @@
 {
-  "bush1": { "name": "Bush",          "coins": 5,  "xp": 1 },
-  "bush2": { "name": "Bush",          "coins": 5,  "xp": 1 },
-  "palm1": { "name": "Palm",          "coins": 12, "xp": 2 },
-  "palm2": { "name": "Small palm",    "coins": 10, "xp": 2 },
-  "palm3": { "name": "Tall palm",     "coins": 15, "xp": 2 },
-  "tree1": { "name": "Leafy tree",    "coins": 15, "xp": 2 },
-  "tree2": { "name": "Blossom tree",  "coins": 15, "xp": 2 },
-  "rock1": { "name": "Rocks",         "coins": 20, "xp": 3 },
-  "rock2": { "name": "Boulder",       "coins": 25, "xp": 3 }
+  "bush1": { "name": "Bush",          "coins": 5,  "xp": 1, "tool": "spade" },
+  "bush2": { "name": "Bush",          "coins": 5,  "xp": 1, "tool": "spade" },
+  "palm1": { "name": "Palm",          "coins": 12, "xp": 2, "tool": "axe" },
+  "palm2": { "name": "Small palm",    "coins": 10, "xp": 2, "tool": "axe" },
+  "palm3": { "name": "Tall palm",     "coins": 15, "xp": 2, "tool": "axe" },
+  "tree1": { "name": "Leafy tree",    "coins": 15, "xp": 2, "tool": "axe" },
+  "tree2": { "name": "Blossom tree",  "coins": 15, "xp": 2, "tool": "axe" },
+  "rock1": { "name": "Rocks",         "coins": 20, "xp": 3, "tool": "pickaxe" },
+  "rock2": { "name": "Boulder",       "coins": 25, "xp": 3, "tool": "pickaxe" }
 }

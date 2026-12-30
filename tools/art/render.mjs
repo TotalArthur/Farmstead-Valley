@@ -55,14 +55,21 @@ if (want('ground')) {
     masks[p] = await sharp(buf(await page.evaluate(o => art.ground(o), { x: 0, y: 0, w: land.w, h: land.h, ss: 1 / k, parcel: p }))).resize(w, h).raw().toBuffer({ resolveWithObject: true });
   });
 }
+const city = {}, cityBox = await main.evaluate(() => art.cityBox());
+if (want('city')) for (const name of ['city', 'cityFront']) jobs.push(async page => {
+  const png = buf(await page.evaluate(o => art.city(o), { ...cityBox, front: name === 'cityFront' })), raw = await sharp(png).resize(cityBox.w, cityBox.h, { kernel: 'lanczos3' }).raw().toBuffer({ resolveWithObject: true }), b = bounds(raw);
+  city[name] = { x: cityBox.x + b.left, y: cityBox.y + b.top };
+  await sharp(raw.data, { raw: raw.info }).extract(b).webp({ quality: 88, alphaQuality: 90, effort: 5 }).toFile(`${out}${name}.webp`);
+});
 if (want('water')) jobs.push(async page => { await sharp(buf(await page.evaluate(() => art.water()))).webp({ lossless: true }).toFile(`${out}water.webp`); });
 if (want('app')) jobs.push(async page => {
-  const png = await sharp(buf(await page.evaluate(() => art.icon('farmhouse1')))).trim().toBuffer();
+  const png = await sharp(buf(await page.evaluate(() => art.icon('farmhouse4')))).trim().toBuffer();
   for (const n of [192, 512]) await sharp({ create: { width: n, height: n, channels: 4, background: '#00c49a' } }).composite([{ input: await sharp(png).resize(Math.round(n * 0.74), Math.round(n * 0.74), { fit: 'contain', background: '#0000' }).toBuffer() }]).png().toFile(`${root}public/icon-${n}.png`);
 });
 await Promise.all([main, await open(), await open()].map(async page => { while (jobs.length) await jobs.shift()(page); }));
 await browser.close();
 
+if (want('city')) await writeFile(`${out}city.json`, JSON.stringify(city));
 if (want('ground')) await writeFile(`${out}ground.json`, JSON.stringify({ ...land, home, chunks }));
 
 /** Smallest box holding every visible pixel. */
@@ -81,6 +88,7 @@ async function pack(name, cells, options) {
     frames[c.name] = { frame: { x: c.left, y: c.top, w: c.w, h: c.h }, ...c.extra };
   }
   const height = y + row + PAD;
+  if (height > 4096) throw new Error(`${name} is ${height} tall, too big for phones`);
   await sharp({ create: { width: WIDTH, height, channels: 4, background: '#0000' } }).composite(cells.map(({ input, left, top }) => ({ input, left, top }))).webp(options).toFile(`${out}${name}.webp`);
   await writeFile(`${out}${name}.json`, JSON.stringify({ frames, meta: { app: 'AWD Labs art pipeline', image: `${name}.webp`, size: { w: WIDTH, h: height }, scale: '1' } }));
   console.log(`${name} ${WIDTH}x${height}, ${cells.length} frames`);
@@ -98,7 +106,10 @@ for (const n of sprites) for (const kind of ['sprite', 'shadow']) {
   if (!b) continue;
   if (kind === 'shadow') for (let i = 0; i < raw.data.length; i += 4) raw.data[i] = raw.data[i + 1] = raw.data[i + 2] = 255; // tinted in game
   const input = await sharp(raw.data, { raw: raw.info }).extract(b).png().toBuffer();
-  if (kind === 'sprite') await writeFile(`${root}design/textures/${n}.png`, input); // one picture each, for design tools
+  if (kind === 'sprite' && !n.endsWith('_t')) await writeFile(`${root}design/textures/${n}.png`, input); // one picture each, for design tools
   cells.push({ name: kind === 'shadow' ? `${n}_shadow` : n, w: b.width, h: b.height, input, extra: { anchor: { x: +((size / 2 - b.left) / b.width).toFixed(4), y: +((size / 2 + 150 - b.top) / b.height).toFixed(4) } } });
 }
-await pack('sprites', cells, { quality: 92, alphaQuality: 95 });
+// Turned buildings have a sheet of their own, as phones can't load pictures taller than 4096.
+const turned = c => /_t(_shadow)?$/.test(c.name);
+await pack('sprites', cells.filter(c => !turned(c)), { quality: 92, alphaQuality: 95 });
+await pack('turned', cells.filter(turned), { quality: 92, alphaQuality: 95 });

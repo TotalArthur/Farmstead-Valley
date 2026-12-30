@@ -22,7 +22,7 @@ export function AccountSettings() {
   const account = game.backend!.account!, me = account.info(), { busy, problem, run } = useWork(), [asking, setAsking] = useState(false);
   return <>
     <ul className="set">
-      <li className="who"><Icon id="farmhouse1" size={52} /><div><b>{game.player?.name}</b><span className="muted">{me.email}</span></div></li>
+      <li className="who"><Icon id="farmhouse4" size={52} /><div><b>{game.player?.name}</b><span className="muted">{me.email}</span></div></li>
       {me.unconfirmed && <li><button onClick={() => ui.set({ panel: null, screen: 'verify' })}>Confirm my email<i className="more" /></button></li>}
       <li><button disabled={busy} onClick={() => void run(() => game.leave(account.signOut))}>Sign out<i className="more" /></button></li>
       <li><button className="risky" aria-expanded={asking} onClick={() => setAsking(!asking)}>Delete my account<i className="more" /></button></li>

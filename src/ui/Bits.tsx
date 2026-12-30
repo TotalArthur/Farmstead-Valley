@@ -4,6 +4,7 @@ import type { Action, GameState } from '@/core/engine';
 import { game } from '@/client/game';
 import { play } from '@/client/sound';
 import { asset, clock, ui } from '@/client/ui';
+import type { Unlock } from '@/client/unlocks';
 
 export const Icon = ({ id, size = 40 }: { id: string; size?: number }) =>
   <img src={asset(`icons/${id}.webp`)} width={size} height={size} alt="" draggable={false} />;
@@ -31,6 +32,18 @@ export const Needs = ({ s, bag, size = 40 }: { s: GameState; bag: Bag; size?: nu
     return <li key={id} className={have >= n ? 'ok' : 'short'} title={ITEMS[id].name}><Icon id={id} size={size} /><b>{have}/{n}</b><span className="sr">{ITEMS[id].name}</span></li>;
   })}</ul>
 );
+
+/** New things as pictures with a name under each. */
+export const Unlocks = ({ list }: { list: Unlock[] }) => <ul className="grid">{list.map(u => <li key={u.name}><div className="cell"><Icon id={u.icon} size={60} /><span>{u.name}</span></div></li>)}</ul>;
+/** What you get for something. Leaves out whatever is nothing. */
+export const Reward = ({ coins = 0, xp = 0, gems = 0 }: { coins?: number; xp?: number; gems?: number }) => (
+  <span className="gets">{coins > 0 && <Coins n={coins} />}{xp > 0 && <span className="price"><Icon id="xp" size={24} />{xp}<span className="sr"> XP</span></span>}{gems > 0 && <Gems n={gems} />}</span>
+);
+
+/** Tabs across the top of a panel. */
+export function Tabs<T extends string>({ tabs, at, onPick }: { tabs: Record<T, string>; at: T; onPick: (tab: T) => void }) {
+  return <div className="tabs" role="tablist">{(Object.entries(tabs) as [T, string][]).map(([id, name]) => <button key={id} role="tab" aria-selected={id === at} onClick={() => { play('tap'); onPick(id); }}>{name}</button>)}</div>;
+}
 
 export function Sheet({ title, icon, children, wide, full, onClose = () => ui.open(null) }: { title: string; icon?: string; children: ReactNode; wide?: boolean; /** Fills the screen, for long reads. */ full?: boolean; onClose?: () => void }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose);

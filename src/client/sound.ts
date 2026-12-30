@@ -1,14 +1,12 @@
 // Small synthesised effects, so there are no audio files to license or load.
-let ctx: AudioContext | null = null, muted = false;
-try { muted = localStorage.getItem('fv:muted') === '1'; } catch { /* storage blocked */ }
-export const isMuted = () => muted;
-export function setMuted(m: boolean) { muted = m; try { localStorage.setItem('fv:muted', m ? '1' : '0'); } catch { /* storage blocked */ } }
+import { prefs } from './prefs';
+let ctx: AudioContext | null = null;
 
 function note(freq: number, at: number, len: number, type: OscillatorType = 'triangle', gain = 0.12, slide = 1) {
   if (!ctx) return;
   const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
   o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * slide, t + len);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  g.gain.setValueAtTime(Math.max(0.0001, gain * (prefs.get().volume / 70)), t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len);
 }
 const SOUNDS = {
@@ -20,6 +18,6 @@ const SOUNDS = {
   level: () => [523, 659, 784, 1047, 1319].forEach((f, i) => note(f, i * 0.09, 0.32, 'triangle', 0.12)),
 };
 export function play(name: keyof typeof SOUNDS) {
-  if (muted) return;
+  if (!prefs.get().sound || !prefs.get().volume) return;
   try { ctx ??= new AudioContext(); if (ctx.state === 'suspended') void ctx.resume(); SOUNDS[name](); } catch { /* no audio here */ }
 }

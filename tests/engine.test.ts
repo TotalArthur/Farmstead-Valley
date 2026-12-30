@@ -1,7 +1,9 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, CROPS, FARMHOUSE, ITEMS, RECIPES, orderCoins, sellPrice, timeLeft, xpToNext } from '@/core/config';
-import { act, isRipe, newGame, orderable, room, settle, stored, upgrade, type Action, type GameState } from '@/core/engine';
-import { canClaim, canPlace, cellNo, DECOR, landCost, landOpen, occupant, onOwnLand, PARCELS, permits, SCENERY, sizeOf, tile, WORLD } from '@/core/land';
+import { ongoing, taskProgress, TASKS } from '@/core/tasks';
+import { ANIMALS, CROPS, FARMHOUSE, ITEMS, RECIPES, orderCoins, plotCost, sellPrice, timeLeft, xpToNext } from '@/core/config';
+import { act, isRipe, newGame, orderable, plotsLeft, room, settle, stored, upgrade, type Action, type GameState } from '@/core/engine';
+import { canClaim, canPlace, cellNo, DECOR, findSpot, landCost, landOpen, occupant, onOwnLand, PARCELS, permits, SCENERY, sizeOf, tile, WORLD } from '@/core/land';
 import { applyBatch } from '@/core/protocol';
 
 const T0 = 1_800_000_000_000;
@@ -54,6 +56,8 @@ describe('farm rules', () => {
     go({ type: 'build', target: 'farmhouse' }, 5);
     s = settle(s, (t += 20_000));
     expect(s.farmhouse).toBe(2);
+    expect(s.plots).toHaveLength(6);
+    for (const x of [14, 15, 16]) go({ type: 'plot', x, z: 16 }, 2);
     expect(s.plots).toHaveLength(9);
     expect((t - T0) / 1000).toBeLessThan(300);
   });
@@ -112,8 +116,8 @@ describe('farm rules', () => {
       { type: 'rush', kind: 'plot', id: 'length' }, { type: 'rush', kind: 'works', id: 'farmhouse' }, { type: 'nope' }, { type: 'buySlot', building: 'hasOwnProperty' },
       { type: 'move', key: '__proto__', x: 9, z: 9 }, { type: 'move', key: 'plot:99', x: 9, z: 9 }, { type: 'move', key: 'plot:length', x: 9, z: 9 }, { type: 'move', key: 'barn', x: 9.5, z: 9 }, { type: 'move', key: 'barn', x: 1e9, z: -4 }, { type: 'move', key: null, x: 1, z: 1 },
       { type: 'path', style: 'constructor', cells: [400] }, { type: 'path', style: 'plank', cells: [-1] }, { type: 'path', style: 'plank', cells: 'all' }, { type: 'path', style: null, cells: ['__proto__'] },
-      { type: 'clear', scenery: -1 }, { type: 'clear', scenery: '0' }, { type: 'decorate', item: 'toString', x: 17, z: 10 }, { type: 'decorate', item: 'well', x: null, z: 10 }, { type: 'store', id: 4 },
-      { type: 'land', parcel: 'length' }, { type: 'land', parcel: 99 }, { type: 'build', target: 'cow', x: 'a', z: 0 },
+      { type: 'clear', scenery: -1 }, { type: 'clear', scenery: '0' }, { type: 'decorate', item: 'toString', x: 17, z: 10 }, { type: 'decorate', item: 'well', x: null, z: 10 }, { type: 'store', id: 4 }, { type: 'turn', key: 'toString' }, { type: 'turn', key: 'decor:9' }, { type: 'turn' }, { type: 'reward', task: 'toString' }, { type: 'reward' },
+      { type: 'plot', x: 17, z: 16.5 }, { type: 'plot', x: '17', z: 16 }, { type: 'plot' }, { type: 'land', parcel: 'length' }, { type: 'land', parcel: 99 }, { type: 'build', target: 'cow', x: 'a', z: 0 },
     ];
     for (const a of bad) expect(() => act(rich({ inv: { wheat: 10 } }), a as unknown as Action, T0), JSON.stringify(a)).toThrow(expect.objectContaining({ constructor: expect.objectContaining({ name: 'RuleError' }) }));
   });
@@ -163,6 +167,28 @@ describe('land and layout', () => {
     expect(() => act(s, { type: 'move', key: 'barn', x: 4, z: 14 }, T0)).toThrow('does not fit');    // not our land
     expect(act(s, { type: 'move', key: 'barn', x: 13, z: 16 }, T0).spots.barn.x).toBe(13);            // may overlap its old self
   });
+  it('digs plots where the player wants, up to what the Farmhouse allows', () => {
+    const one = newGame(T0, 1);
+    expect(() => act(one, { type: 'plot', x: 14, z: 16 }, T0)).toThrow('Upgrade the Farmhouse');
+    let s: GameState = { ...one, farmhouse: 2, coins: 100 };
+    expect(plotsLeft(s)).toBe(3);
+    expect([6, 7, 29].map(plotCost)).toEqual([0, 0, 110]);
+    expect(() => act(s, { type: 'plot', x: 15, z: 11 }, T0)).toThrow('does not fit'); // feed mill
+    expect(() => act(s, { type: 'plot', x: 2, z: 18 }, T0)).toThrow('does not fit'); // not our land
+    expect(() => act({ ...s, farmhouse: 3, coins: 9, plots: Array(9).fill(null) }, { type: 'plot', x: 14, z: 16 }, T0)).toThrow('Not enough coins');
+    s = act(s, { type: 'plot', x: 14, z: 13 }, T0); // on the boardwalk, which lifts
+    s = act(s, { type: 'plot', x: 14, z: 16 }, T0);
+    s = act(s, { type: 'plot', x: 15, z: 16 }, T0);
+    expect([s.coins, s.plots.length, s.beds.length, plotsLeft(s)]).toEqual([100, 9, 9, 0]);
+    noOverlaps(s);
+    expect(() => act(s, { type: 'plot', x: 16, z: 16 }, T0)).toThrow('Upgrade the Farmhouse');
+    expect(act(s, { type: 'plant', crop: 'wheat', plots: [8] }, T0).plots[8]?.crop).toBe('wheat');
+  });
+  it('keeps every plot of a farm from before plots were dug by hand', () => {
+    const old = { ...newGame(T0, 1), farmhouse: 2, plots: Array(9).fill(null), beds: Array.from({ length: 9 }, (_, i) => ({ x: 14 + (i % 6), z: 15 + Math.floor(i / 6) })) };
+    const s = act(upgrade(structuredClone(old)), { type: 'plant', crop: 'wheat', plots: [8] }, T0);
+    expect([s.plots.length, plotsLeft(s)]).toEqual([9, 0]);
+  });
   it('clears trees for coins, once', () => {
     const s = act(newGame(T0, 1), { type: 'clear', scenery: 0 }, T0);
     expect(s.coins).toBe(40 - SCENERY[WORLD.scenery[0].s].coins);
@@ -201,9 +227,24 @@ describe('land and layout', () => {
     const b = { slots: 2, queue: [] };
     const v1 = { ...rest, v: 1, farmhouse: 10, level: 20, coins: 777, plots: Array(30).fill(null), buildings: { feedMill: b, bakery: b, sugarMill: b, dairy: b }, pens: { hen: [null], cow: [null], pig: [null] } };
     const s = upgrade(v1);
-    expect([s.v, s.coins, s.beds.length, Object.keys(s.spots).length]).toEqual([2, 777, 30, 11]);
+    expect([s.v, s.coins, s.beds.length, Object.keys(s.spots).length]).toEqual([3, 777, 30, 11]);
     noOverlaps(s);
     expect(upgrade(s)).toBe(s);
+  });
+  it('carries farms over from version 2, without paying for tasks done long ago', () => {
+    const { turned: _t, tasks: _k, ...rest } = newGame(T0, 1), old = { ...rest, v: 2, level: 4, farmhouse: 3, coins: 500, stats: { deliver: 9, harvest: 12 } };
+    const s = upgrade(structuredClone(old));
+    expect(s).toEqual({ ...old, v: 3, turned: [], tasks: ['orders5', 'farmhouse3'] });
+    expect(ongoing(s).map(t => t.id)).toEqual(['land1', 'plots9', 'bakery', 'harvest40']);
+    expect(() => act(s, { type: 'reward', task: 'orders5' }, T0)).toThrow('already');
+  });
+  it('turns buildings and decorations round and back', () => {
+    let s = act(rich(), { type: 'turn', key: 'barn' }, T0);
+    expect(s.turned).toEqual(['barn']);
+    expect(act(s, { type: 'turn', key: 'barn' }, T0).turned).toEqual([]);
+    s = act(act(s, { type: 'decorate', item: 'bench', x: 17, z: 10 }, T0), { type: 'turn', key: 'decor:1' }, T0);
+    expect(s.turned).toEqual(['barn', 'decor:1']);
+    expect(act(s, { type: 'store', id: 1 }, T0).turned).toEqual(['barn']);
   });
 });
 
@@ -224,6 +265,8 @@ describe('a greedy bot', () => {
       s.plots.forEach((p, i) => { if (!p) tryAct({ type: 'plant', crop: scarce[i % Math.min(3, scarce.length)], plots: [i] }); });
       for (const r of Object.keys(RECIPES)) if ((s.inv[r] ?? 0) < 4) tryAct({ type: 'craft', recipe: r });
       for (const b of ['farmhouse', 'bakery', 'cow', 'sugarMill', 'dairy', 'pig', 'silo', 'barn']) tryAct({ type: 'build', target: b });
+      const [f] = s.beds, by = plotsLeft(s) ? findSpot(s, 1, f) : null;
+      if (by) tryAct({ type: 'plot', ...by });
       for (const a of Object.keys(ANIMALS)) if (s.coins > 500) tryAct({ type: 'buyAnimal', animal: a });
       if (permits(s) > 0) for (let p = 0; p < PARCELS; p++) if (canClaim(s, p) && s.coins > landCost(s) * 2) { tryAct({ type: 'land', parcel: p }); break; }
       if (steps % 30 === 0) for (const o of s.orders) tryAct({ type: 'bin', order: o.id });
@@ -236,10 +279,37 @@ describe('a greedy bot', () => {
     }
     console.log(`bot: farmhouse 10 after ${((t - T0) / 36e5).toFixed(1)} h of play, level ${s.level}`);
     expect(s.farmhouse).toBe(10);
+    while (plotsLeft(s)) s = act({ ...s, coins: 1e4 }, { type: 'plot', ...findSpot(s, 1, s.beds[0])! }, t); // the last level brought more
     expect(s.plots).toHaveLength(30);
     expect(s.land).toHaveLength(PARCELS);
     noOverlaps(s);
   }, 60_000);
+});
+
+describe('tasks', () => {
+  it('gives each reward once, only when the task is finished', () => {
+    const s: GameState = { ...newGame(T0, 1), stats: { deliver: 4 } }, t = TASKS.find(q => q.id === 'orders5')!;
+    expect(taskProgress(s, t)).toEqual({ have: 4, need: 5 });
+    expect(() => act(s, { type: 'reward', task: 'orders5' }, T0)).toThrow('not finished');
+    const paid = act({ ...s, stats: { deliver: 5 } }, { type: 'reward', task: 'orders5' }, T0);
+    expect([paid.coins - s.coins, paid.xp - s.xp, paid.tasks]).toEqual([t.coins, t.xp, ['orders5']]);
+    expect(() => act(paid, { type: 'reward', task: 'orders5' }, T0)).toThrow('already');
+    expect(() => act({ ...s, stats: { land: 1 } }, { type: 'reward', task: 'land1' }, T0)).toThrow('does not exist'); // from level 2
+  });
+  it('shows a few at a time, finished ones first, and never runs dry before the last one', () => {
+    const s: GameState = { ...newGame(T0, 1), level: 20, stats: { deliver: 5 } };
+    expect(ongoing(s)[0].id).toBe('orders5');
+    expect(ongoing(s)).toHaveLength(4);
+    expect(ongoing({ ...s, tasks: TASKS.slice(1).map(t => t.id) }).map(t => t.id)).toEqual(['land1']);
+    expect(new Set(TASKS.map(t => t.id)).size).toBe(TASKS.length);
+    for (const t of TASKS) expect(existsSync(new URL(`../public/assets/icons/${t.icon}.webp`, import.meta.url)), t.icon).toBe(true);
+  });
+  it('gives a little XP for crops, eggs and goods', () => {
+    for (const d of [...Object.values(CROPS), ...Object.values(ANIMALS), ...Object.values(RECIPES)]) expect(d.xp).toBeGreaterThan(0);
+    const s = newGame(T0, 1);
+    expect(act(s, { type: 'harvest', plots: [0] }, T0).xp).toBe(1);
+    expect(act({ ...s, pens: { hen: [0] } }, { type: 'gather', animal: 'hen' }, T0).xp).toBe(2);
+  });
 });
 
 describe('server batches', () => {

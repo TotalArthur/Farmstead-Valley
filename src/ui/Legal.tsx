@@ -38,6 +38,7 @@ const Privacy = () => <>
     <li><b>Your farm.</b> What you have planted, built and earned.</li>
     <li><b>A player number.</b> A random code that links you to your farm.</li>
     <li><b>Your account.</b> Your email address, your farmer name, and when you agreed to the terms. If you use Google, also your name and picture address. Google scrambles passwords and we can&apos;t see them.</li>
+    <li><b>Your settings.</b> Choices like volume and less movement stay on your own device. We never see them.</li>
     <li><b>Technical records.</b> Google notes things like your internet address and device type to keep the service safe and working.</li>
   </ul>
   <h3>What we don&apos;t do</h3>

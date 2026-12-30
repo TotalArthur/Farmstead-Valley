@@ -13,7 +13,7 @@ it('has an update log entry for this version, newest first', () => {
   expect(entries).toEqual([...new Set(entries)].sort((a, b) => rank(b) - rank(a)));
   expect(JSON.parse(read('package-lock.json')).version).toBe(version);
 });
-it('shows the version in Settings', () => expect(read('src/ui/Panels.tsx')).toContain('Version {VERSION}'));
+it('shows the version in Settings', () => expect(read('src/ui/Settings.tsx')).toContain('Version {VERSION}'));
 it('uses the interface colours in design/tokens.json', () => {
   const css = read('src/app/globals.css');
   const vars = [...css.slice(0, css.indexOf('}')).matchAll(/--([\w-]+): (#\w+)/g)];
@@ -26,7 +26,7 @@ it('uses the scene colours in design/tokens.json', () => {
   expect(read('tools/art/ground.js')).toContain(colours.get('foam'));
 });
 it('keeps a texture for every sprite', () => {
-  const frames = Object.keys(JSON.parse(read('public/assets/sprites.json')).frames).filter(f => !f.endsWith('_shadow'));
+  const frames = Object.keys(JSON.parse(read('public/assets/sprites.json')).frames).filter(f => !/_(shadow|t)$/.test(f));
   expect(readdirSync(new URL('../design/textures', import.meta.url)).map(f => f.replace('.png', '')).sort()).toEqual(frames.sort());
   for (const crop of Object.keys(CROPS)) expect(existsSync(new URL(`../public/assets/icons/${crop}.webp`, import.meta.url))).toBe(true);
 });

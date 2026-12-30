@@ -8,7 +8,7 @@ const isLand = c => !!c && !'.#'.includes(c);
 export const world = data;
 
 /** Distance field for a set of tiles: rounded squares melted together, so joins keep a small notch. */
-function field(cells, half, r, k = 0.16) {
+export function field(cells, half, r, k = 0.16) {
   return (x, z) => {
     let d = 9;
     const cx = Math.floor(x), cz = Math.floor(z);
@@ -23,7 +23,7 @@ function field(cells, half, r, k = 0.16) {
   };
 }
 /** Marching squares at an iso level, returned as closed loops. */
-function contour(f, iso, W, H, step = 0.0625) {
+export function contour(f, iso, W, H, step = 0.0625) {
   const nx = Math.round((W + 4) / step), nz = Math.round((H + 4) / step), v = new Float32Array((nx + 1) * (nz + 1));
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) v[j * (nx + 1) + i] = f(i * step - 2, j * step - 2) - iso;
   const next = new Map(), P = new Map(), at = (i, j) => v[j * (nx + 1) + i];
@@ -49,19 +49,31 @@ function contour(f, iso, W, H, step = 0.0625) {
 }
 const area = l => l.reduce((s, [x, y], i) => { const [a, b] = l[(i + 1) % l.length]; return s + x * b - a * y; }, 0) / 2;
 const inside = ([x, y], l) => l.reduce((c, [ax, ay], i) => { const [bx, by] = l[(i + 1) % l.length]; return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c; }, false);
-function shapes(loops) {
+export function shapes(loops) {
   const big = loops.reduce((a, b) => (Math.abs(area(a)) > Math.abs(area(b)) ? a : b)), sign = Math.sign(area(big));
   const outer = loops.filter(l => Math.sign(area(l)) === sign), holes = loops.filter(l => Math.sign(area(l)) !== sign);
   return outer.map(o => { const s = new THREE.Shape(o.map(p => new THREE.Vector2(...p))); s.holes = holes.filter(h => inside(h[0], o)).map(h => new THREE.Path(h.map(p => new THREE.Vector2(...p)))); return s; });
 }
 /** Extrude loops lying on the ground plane from y0 up to y1 with a soft lip. */
-function extrude(loops, y0, y1, color, opts = {}) {
+export function extrude(loops, y0, y1, color, opts = {}) {
   const bevel = opts.bevel ?? 0.05;
   const g = new THREE.ExtrudeGeometry(shapes(loops), { depth: y1 - y0 - bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, curveSegments: 1 });
   g.rotateX(Math.PI / 2); g.scale(1, -1, 1); g.translate(0, y0, 0);
   const idx = g.attributes.position; // mirrored above, so flip the winding back
   for (let i = 0; i < idx.count; i += 3) { const a = [idx.getX(i), idx.getY(i), idx.getZ(i)]; idx.setXYZ(i, idx.getX(i + 1), idx.getY(i + 1), idx.getZ(i + 1)); idx.setXYZ(i + 1, ...a); }
   return mesh(g, color, opts);
+}
+
+/** One square of the harbour road. Over water it gets beams and posts. */
+export function boardwalk(i, j, y, water, foam) {
+  const kids = Array.from({ length: 4 }, (_, k) => plank(rnd(1.0, 1.1), 0.215, { p: [i + 0.5 + rnd(-0.03, 0.03), y, j + 0.125 + k * 0.25], r: [0, rnd(-0.035, 0.035), 0] }));
+  if (!water) return kids;
+  for (const s of [0.1, 0.9]) kids.push(box(0.09, 0.09, 1.02, C.woodDark, { p: [i + s, y - 0.09, j + 0.5] }));
+  for (const s of [-0.06, 1.06]) {
+    kids.push(bar([i + s, -0.3, j + 0.5], [i + s, y + 0.3, j + 0.5], 0.085, C.post, { n: 8 }));
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10).rotateX(-Math.PI / 2), foam); m.position.set(i + s, 0.006, j + 0.5); kids.push(m);
+  }
+  return kids;
 }
 
 /** The map as a new player sees it: their own parcels, with the harbour road carried over open water. */
@@ -100,18 +112,7 @@ export function buildGround(layout, home = false) {
   grass((i, j) => at(i, j) === 'G', T);
 
   // the harbour road and its bridge, the only path that is part of the land itself
-  map.forEach((row, j) => [...row].forEach((c, i) => {
-    if (c !== 'r' && c !== '#') return;
-    const y = c === '#' ? G - 0.02 : G + 0.005;
-    for (let k = 0; k < 4; k++) kids.push(plank(rnd(1.0, 1.1), 0.215, { p: [i + 0.5 + rnd(-0.03, 0.03), y, j + 0.125 + k * 0.25], r: [0, rnd(-0.035, 0.035), 0] }));
-    if (c === '#') {
-      for (const s of [0.1, 0.9]) kids.push(box(0.09, 0.09, 1.02, C.woodDark, { p: [i + s, y - 0.09, j + 0.5] }));
-      for (const s of [-0.06, 1.06]) {
-        kids.push(bar([i + s, -0.3, j + 0.5], [i + s, y + 0.3, j + 0.5], 0.085, C.post, { n: 8 }));
-        const m = new THREE.Mesh(new THREE.CircleGeometry(0.13, 10).rotateX(-Math.PI / 2), foam); m.position.set(i + s, 0.006, j + 0.5); kids.push(m);
-      }
-    }
-  }));
+  map.forEach((row, j) => [...row].forEach((c, i) => { if (c === 'r' || c === '#') kids.push(...boardwalk(i, j, c === '#' ? G - 0.02 : G + 0.005, c === '#', foam)); }));
   for (const [x, z, r] of home ? [] : layout.seaRocks) {
     const g = group([rock(r, r * 0.55, pick([C.rock, C.rock2]))], { p: [x, -0.02, z] }); kids.push(g);
     const m = new THREE.Mesh(new THREE.CircleGeometry(r + 0.07, 14).rotateX(-Math.PI / 2), foam); m.position.set(x, 0.004, z); m.scale.z = 0.88; g.userData.sea = true; kids.push(m);

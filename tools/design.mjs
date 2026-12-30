@@ -30,7 +30,7 @@ const GROUPS = {
   Buildings: [/^(farmhouse|feedMill|bakery|sugarMill|dairy|barn|silo|site|board|lot)/, 'Buildings, building sites and the order board. Each fits its grid squares.'],
   Animals: [/^(hen|cow|pig)/, 'Animals and their pens. A pen comes as a back and a front so animals stand between them.'],
   Crops: [/^(crop_|bed)/, 'The plot, the seedling every crop shares, then stage 1 (growing) and stage 2 (ripe).'],
-  Nature: [/^(tree|palm|bush|rock)/, 'Wild scenery players can clear. Trees, palms and bushes are also sold as decorations.'],
+  Nature: [/^(tree|palm|bush|rock|cloud)/, 'Wild scenery players can clear. Trees, palms and bushes are also sold as decorations. Clouds sit over the far side of the city.'],
   Decorations: [/^(bench|crates|flowers|lamp|pot|scarecrow|well)/, 'Things players buy and place, one square each.'],
   Paths: [/^(path|steps)/, 'Path pieces. Plank x and z are the two directions, and the numbers are variations to mix.'],
   Vehicles: [/^(truck|laden|boat)/, 'The delivery truck facing south, north, east and west. "Laden" is loaded with goods.'],
@@ -42,9 +42,9 @@ for (const f of (await readdir(`${root}design/textures`)).sort()) {
   sets[g].push(f);
   await copy(`design/textures/${f}`, `assets/${g}/${f}`);
 }
-sets.Island = ['ground0.webp', 'ground1.webp', 'ground2.webp', 'ground3.webp', 'home.webp', 'water.webp'];
+sets.Island = ['ground0.webp', 'ground1.webp', 'ground2.webp', 'ground3.webp', 'home.webp', 'city.webp', 'cityFront.webp', 'water.webp'];
 sets.Icons = (await readdir(`${root}public/assets/icons`)).sort();
-GROUPS.Island = [, 'The starter island (home), the full island in four pieces, and the white wave pattern that is tinted over the sea.'];
+GROUPS.Island = [, 'The starter island (home), the full island in four pieces, the city over the bridge (cityFront is the part the truck drives behind), and the white wave pattern that is tinted over the sea.'];
 GROUPS.Icons = [, 'Goods, crops, currencies and tools for the interface. Use between 22px and 72px.'];
 for (const f of sets.Island) await copy(`public/assets/${f}`, `assets/Island/${f}`);
 for (const f of sets.Icons) await copy(`public/assets/icons/${f}`, `assets/Icons/${f}`);
