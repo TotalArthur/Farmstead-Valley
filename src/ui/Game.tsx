@@ -2,20 +2,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { xpToNext } from '@/core/config';
 import { builders, has } from '@/core/engine';
-import { game, wantsTour } from '@/client/game';
-import { currentGoal } from '@/client/goals';
+import { game } from '@/client/game';
+import { currentGoal, isTutorial } from '@/client/goals';
 import { play } from '@/client/sound';
 import { asset, ui, useGame, useLive, useStatus, useUi, type Panel } from '@/client/ui';
 import { Auth } from './Auth';
 import { Icon, Sheet } from './Bits';
 import { EditTray } from './EditTray';
+import { Guide, Held, Tools } from './Hands';
 import { LEGAL } from './Legal';
 import { PanelView } from './Panels';
-import { Tour } from './Tour';
 
 export default function Game() {
   const stage = useRef<HTMLDivElement>(null);
-  const s = useGame(), status = useStatus(), live = useLive(), { panel, seed, edit, screen, legal, tour } = useUi();
+  const s = useGame(), status = useStatus(), live = useLive(), { panel, hand, edit, screen, legal } = useUi();
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const loaded = !!s;
 
@@ -35,19 +35,14 @@ export default function Game() {
     if (level.current && s.level > level.current) {
       const to = s.level;
       play('level');
-      setTimeout(() => ui.open({ kind: 'level', level: to }), 700); // let the harvest or delivery land first
+      const show = () => { if (ui.get().hand) setTimeout(show, 300); else ui.open({ kind: 'level', level: to }); }; // never knock a tool out of someone's hand
+      setTimeout(show, 700); // let the harvest or delivery land first
     }
     level.current = s.level;
   }, [s, live]);
 
-  const account = game.backend?.account, front = !s || !account ? null : !live ? (screen ?? 'welcome') : screen ?? (game.unfinished ? 'finish' : null), quiet = !!front || tour !== null || !live;
-  const fresh = !!s && !quiet && !panel && !edit && wantsTour(s);
-  useEffect(() => {
-    if (!fresh) return;
-    const t = setTimeout(() => (account?.info().kind === 'member' ? ui.open({ kind: 'tour' }) : ui.set({ tour: 0 })), 900); // let the farm draw first
-    return () => clearTimeout(t);
-  }, [fresh, account]);
-
+  const account = game.backend?.account, guest = account?.info().kind === 'guest';
+  const front = !s || !account ? null : !live ? (screen ?? 'welcome') : screen ?? (guest ? 'register' : game.unfinished ? 'finish' : null), quiet = !!front || !live;
   const goal = s && currentGoal(s);
   const go = (p: Panel) => { play('tap'); ui.open(p); };
   const ready = s ? s.orders.filter(o => o.availableAt <= game.now() && has(s, o.items)).length : 0;
@@ -62,19 +57,21 @@ export default function Game() {
           <div className="pill" aria-label="Coins"><Icon id="coin" size={34} /><b>{s.coins.toLocaleString('en-GB')}</b></div>
           <div className="pill" aria-label="Gems"><Icon id="gem" size={32} /><b>{s.gems.toLocaleString('en-GB')}</b></div>
           <div className="pill small" aria-label="Free builders"><Icon id="builder" size={32} /><b>{builders(s) - s.works.length}/{builders(s)}</b></div>
-          <button className="cog" aria-label="Settings" onClick={() => go({ kind: 'settings' })}><i /><i /><i />{s.level > 1 && game.backend?.account?.info().kind === 'guest' && <em aria-label="Your farm is not saved to a login yet" />}</button>
+          <button className="cog" aria-label="Settings" onClick={() => go({ kind: 'settings' })}><i /><i /><i /></button>
         </div>}
-        {goal && !quiet && !panel && !edit && <button className="goal" onClick={() => { const p = goalPanel(goal.target); if (p) go(p); else { play('tap'); ui.look(goal.target); } }}><Icon id={goal.target === 'field' ? 'wheat' : goal.target === 'farmhouse' ? 'farmhouse1' : goal.target} size={34} />{goal.text}</button>}
-        {!front && live && !edit && panel?.kind !== 'seeds' && panel?.kind !== 'plot' && <nav className="dock">
-          <button data-tour="build" onClick={() => go({ kind: 'build' })}><Icon id="build" size={56} /><span>Build</span></button>
-          <button data-tour="storage" onClick={() => go({ kind: 'store', tab: 'silo' })}><Icon id="barnIcon" size={56} /><span>Storage</span></button>
-          <button data-tour="edit" onClick={() => { play('tap'); ui.edit({ tool: 'move' }); }}><Icon id="spade" size={56} /><span>Edit</span></button>
+        {goal && !isTutorial(goal) && !quiet && !panel && !edit && !hand && <button className="goal" onClick={() => { const p = goalPanel(goal.target); if (p) go(p); else { play('tap'); ui.look(goal.target); } }}><Icon id={goal.target === 'field' ? 'wheat' : goal.target === 'farmhouse' ? 'farmhouse1' : goal.target} size={34} />{goal.text}</button>}
+        {!front && live && !edit && !hand?.stuck && panel?.kind !== 'plot' && <nav className="dock">
+          <button onClick={() => go({ kind: 'build' })}><Icon id="build" size={56} /><span>Build</span></button>
+          <button onClick={() => go({ kind: 'store', tab: 'silo' })}><Icon id="barnIcon" size={56} /><span>Storage</span></button>
+          <button onClick={() => { play('tap'); ui.edit({ tool: 'move' }); }}><Icon id="spade" size={56} /><span>Edit</span></button>
           <button className="main" onClick={() => go({ kind: 'orders' })}><Icon id="orders" size={64} /><span>Orders</span>{ready > 0 && <em aria-label={`${ready} ready`}>{ready}</em>}</button>
         </nav>}
         {edit && <EditTray s={s} edit={edit} />}
-        {tour !== null && !front && <Tour step={tour} />}
+        {!quiet && !edit && isTutorial(goal) && <Guide s={s} panel={panel} hand={hand} />}
+        {!quiet && panel?.kind === 'tools' && <Tools key={panel.target} s={s} target={panel.target} held={!!hand} />}
+        {!quiet && hand && <Held hand={hand} />}
         {front && <Auth key={front} account={account!} screen={front} />}
-        {panel && !front && <PanelView key={panel.kind + ('id' in panel ? panel.id : '')} s={s} panel={panel} seed={seed} />}
+        {panel && !front && <PanelView key={panel.kind + ('id' in panel ? panel.id : '')} s={s} panel={panel} />}
       </> : <div className="splash"><img src={asset('icons/farmhouse1.webp')} alt="" width={220} /><h1>Farmstead Valley</h1>
         {status === 'error' ? <><p>{game.error}</p><button className="btn green" onClick={() => void game.start()}>Try again</button></> : <p>Opening the gate</p>}</div>}
       {legal && <div className="top"><Sheet title={LEGAL[legal].title} onClose={() => ui.set({ legal: null })}><div className="legal">{LEGAL[legal].body}</div></Sheet></div>}

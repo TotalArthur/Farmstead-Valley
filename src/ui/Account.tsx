@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AccountError } from '@/client/backend';
 import { game } from '@/client/game';
 import { ui } from '@/client/ui';
-import { Button } from './Bits';
+import { Button, Icon } from './Bits';
 
 /** Runs one thing at a time and shows why it failed. */
 export function useWork() {
@@ -19,18 +19,15 @@ export function useWork() {
 
 /** The account part of Settings. */
 export function AccountSettings() {
-  const account = game.backend!.account!, me = account.info(), guest = me.kind === 'guest', { busy, problem, run } = useWork(), [asking, setAsking] = useState(false);
+  const account = game.backend!.account!, me = account.info(), { busy, problem, run } = useWork(), [asking, setAsking] = useState(false);
   return <>
-    {guest ? <>
-      <p>You are playing as a guest. If this browser is cleared, your farm goes with it.</p>
-      <Button onClick={() => ui.set({ panel: null, screen: 'register' })}>Save my farm</Button>
-    </> : <>
-      <p className="email"><b>{game.player?.name}</b><br /><span className="muted">{me.email}</span></p>
-      {me.unconfirmed && <Button tone="blue" onClick={() => ui.set({ panel: null, screen: 'verify' })}>Confirm my email</Button>}
-      <Button tone="plain" disabled={busy} onClick={() => void run(() => game.leave(account.signOut))}>Sign out</Button>
-    </>}
+    <ul className="set">
+      <li className="who"><Icon id="farmhouse1" size={52} /><div><b>{game.player?.name}</b><span className="muted">{me.email}</span></div></li>
+      {me.unconfirmed && <li><button onClick={() => ui.set({ panel: null, screen: 'verify' })}>Confirm my email<i className="more" /></button></li>}
+      <li><button disabled={busy} onClick={() => void run(() => game.leave(account.signOut))}>Sign out<i className="more" /></button></li>
+      <li><button className="risky" aria-expanded={asking} onClick={() => setAsking(!asking)}>Delete my account<i className="more" /></button></li>
+    </ul>
     {problem && <p className="problem" role="alert">{problem}</p>}
-    {asking ? <div className="row"><p className="grow">This deletes your farm{guest ? '' : ' and account'} for good.</p><Button tone="pink" disabled={busy} onClick={() => void run(() => game.leave(account.remove))}>Delete</Button><Button tone="plain" disabled={busy} onClick={() => setAsking(false)}>Keep it</Button></div>
-      : <button className="link" onClick={() => setAsking(true)}>{guest ? 'Delete my farm' : 'Delete my account'}</button>}
+    {asking && <div className="row"><p className="grow">This deletes your farm and account for good.</p><Button tone="pink" disabled={busy} onClick={() => void run(() => game.leave(account.remove))}>Delete</Button><Button tone="plain" disabled={busy} onClick={() => setAsking(false)}>Keep it</Button></div>}
   </>;
 }

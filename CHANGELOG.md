@@ -2,16 +2,28 @@
 
 Newest first. The version at the top matches `package.json` and what players see in Settings.
 
+## 0.0.3 (2026-12-30)
+
+### For players
+- Farming is hands on. Tap ripe crops, pick up the scythe and sweep it over them. Pick up a seed and drag it across as many plots as you like
+- Feed animals one by one by carrying the feed over them
+- An egg, milk or truffle shows above each animal that has something for you. Carry the basket over to collect it
+- Whatever you pick up stays under your finger, so you always know what you are holding. Tap a tool once to keep it in hand
+- Carry something to the edge of the screen and the farm slides along
+- Dottie the hen shows new players what to do, with an arrow and a hand on the real farm
+- Tidier Settings
+
+### Behind the scenes
+- `feed` and `gather` can name single animals. Older versions of the game still work
+
 ## 0.0.2 (2026-12-30)
 
 ### For players
-- A welcome screen where you can create an account, log in or play as a guest
+- A welcome screen where you can create an account or log in. You now need an account to play
 - Accounts have a farmer name, an email and a strong password, or you can use Google
-- Guests can save the farm they already have to an account at any time, then open it on any device
-- A quick walkthrough shows new players round the farm. You can see it again from Settings
+- Already playing? Make an account and your farm comes with you. Then open it on any device
 - Forgotten passwords can be reset by email
 - Sign out, or delete your farm and account for good, from Settings
-- A small dot on the menu reminds guests to save their farm
 - Terms of Use and a Privacy Policy, which open inside the game
 
 ### Behind the scenes

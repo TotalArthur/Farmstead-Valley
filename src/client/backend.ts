@@ -7,10 +7,9 @@ export class AccountError extends Error {}
 /** The login they chose already has its own farm. `open` goes to it. */
 export class FarmTaken extends Error { constructor(readonly open: () => Promise<void>) { super('taken'); } }
 export interface Account {
-  /** `none` means nobody has signed in or chosen to be a guest yet. */
+  /** `guest` is a player from before accounts were needed. They sign up once and keep their farm. */
   info(): { kind: 'none' | 'guest' | 'member'; email: string | null; unconfirmed: boolean };
-  playAsGuest(): Promise<void>;
-  /** Google and register keep the farm if a guest is playing. */
+  /** Google and register keep a guest's farm. */
   google(): Promise<void>;
   register(email: string, password: string, name: string): Promise<Player>;
   /** Log in, sign out and remove change which farm is open, so while one is open call them through `game.leave`. */

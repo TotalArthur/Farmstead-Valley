@@ -81,7 +81,7 @@ test('nobody signed in sees the welcome screen, and no farm is made for them', a
   expect(game.dispatch({ type: 'harvest', plots: [ripe()] })).toBe(true);
 });
 
-test('an account needs a farmer name and the latest terms, a guest does not', async () => {
+test('an account needs a farmer name and the latest terms, an older guest is asked to sign up instead', async () => {
   expect((await open()).unfinished).toBe(false);
   kind = 'member';
   expect((await open()).unfinished).toBe(true);

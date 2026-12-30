@@ -52,8 +52,8 @@ export type Action =
   | { type: 'harvest'; plots: number[] }
   | { type: 'craft'; recipe: string }
   | { type: 'collect'; building: string }
-  | { type: 'feed'; animal: string }
-  | { type: 'gather'; animal: string }
+  | { type: 'feed'; animal: string; /** Which animals, by place in the pen. Everyone if left out. */ which?: number[] }
+  | { type: 'gather'; animal: string; which?: number[] }
   | { type: 'deliver'; order: number }
   | { type: 'bin'; order: number }
   | { type: 'build'; target: string; x?: number; z?: number }
@@ -285,6 +285,13 @@ function plotList(s: GameState, plots: unknown): number[] {
   return [...new Set(plots as number[])];
 }
 
+/** Checks a list of animals and returns a test for being on it. */
+function herdList(pen: unknown[], which: unknown): (i: number) => boolean {
+  if (which === undefined) return () => true;
+  need(Array.isArray(which) && which.length > 0 && which.length <= pen.length && which.every(i => Number.isInteger(i) && i >= 0 && i < pen.length), 'That animal is not there.');
+  return i => (which as number[]).includes(i);
+}
+
 /** Apply one action at time `now` (ms). Throws RuleError and leaves the input untouched if it isn't allowed. */
 export function act(state: GameState, a: Action, clock: number): GameState {
   const now = Math.max(clock, state.lastAt); // a clock wound backwards gains nothing
@@ -354,13 +361,13 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       const d = def(ANIMALS, a.animal);
       const pen = s.pens[a.animal];
       need(pen, 'Build it first.');
-      const hungry = pen.filter(x => x === null).length;
+      const chosen = herdList(pen, a.which), hungry = pen.filter((x, i) => x === null && chosen(i)).length;
       need(hungry, 'Nobody is hungry.');
       const n = Math.min(hungry, s.inv[d.feed] ?? 0);
       need(n, `You need ${ITEMS[d.feed].name.toLowerCase()}.`);
       take(s, { [d.feed]: n });
       let left = n;
-      s.pens[a.animal] = pen.map(x => (x === null && left-- > 0 ? now : x));
+      s.pens[a.animal] = pen.map((x, i) => (x === null && chosen(i) && left-- > 0 ? now : x));
       bump(s, 'feed', n);
       break;
     }
@@ -368,12 +375,12 @@ export function act(state: GameState, a: Action, clock: number): GameState {
       const d = def(ANIMALS, a.animal);
       const pen = s.pens[a.animal];
       need(pen, 'Build it first.');
-      const ready = pen.filter(x => animalReady(a.animal, x, now)).length;
+      const chosen = herdList(pen, a.which), ready = pen.filter((x, i) => animalReady(a.animal, x, now) && chosen(i)).length;
       need(ready, 'Nothing is ready yet.');
       const n = Math.min(ready, room(s, 'barn'));
       need(n, 'The barn is full.');
       let left = n;
-      s.pens[a.animal] = pen.map(x => (animalReady(a.animal, x, now) && left-- > 0 ? null : x));
+      s.pens[a.animal] = pen.map((x, i) => (animalReady(a.animal, x, now) && chosen(i) && left-- > 0 ? null : x));
       add(s, d.makes, n);
       gainXp(s, d.xp * n, now);
       bump(s, 'gather', n);

@@ -277,8 +277,14 @@ const raw = {
 export const SPRITES = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, squares(k) ? fit(k, f) : f]));
 const spade = () => group([bar([0, 0.3, 0], [0, 0.95, 0], 0.035, C.wood2, { n: 7 }), box(0.22, 0.05, 0.07, C.woodDark, { p: [0, 0.93, 0] }), mesh(hull([[-0.15, 0.34, 0.03], [0.15, 0.34, 0.03], [-0.14, 0.12, 0.03], [0.14, 0.12, 0.03], [0, 0, 0.02], [-0.15, 0.34, -0.03], [0.15, 0.34, -0.03], [0, 0, -0.02]]), C.metal)], { r: [0, PI / 4, 0] });
 const axe = () => group([group([bar([0, 0, 0], [0, 0.8, 0], 0.04, C.wood2, { n: 7 }), mesh(hull([[0, 0.78, 0.04], [0, 0.52, 0.04], [0, 0.78, -0.04], [0, 0.52, -0.04], [0.3, 0.86, 0], [0.34, 0.65, 0], [0.3, 0.44, 0]]), C.metal), box(0.09, 0.28, 0.1, C.red, { p: [0, 0.51, 0] })], { r: [0, 0, -0.4] })], { r: [0, PI / 4, 0] });
+const scythe = () => group([group([bar([0, 0, 0], [0.05, 1.05, 0], 0.035, C.wood2, { n: 7 }), bar([0.02, 0.55, 0], [-0.17, 0.6, 0], 0.03, C.woodDark, { n: 6 }), box(0.09, 0.12, 0.09, C.magenta, { p: [0.05, 0.96, 0] }),
+  ...[0, 1, 2, 3, 4].map(i => {
+    const edge = (t, r, z) => { const a = -0.1 + t * 0.34; return [0.05 + Math.sin(a) * r, 0.42 + Math.cos(a) * r, z]; }, w = t => 0.17 * (1 - t / 5.3);
+    return mesh(hull([i, i + 1].flatMap(t => [edge(t, 0.62, 0.022), edge(t, 0.62, -0.022), edge(t, 0.62 - w(t), 0.008), edge(t, 0.62 - w(t), -0.008)])), C.metal, { paint: 0 }); })], { r: [0, 0, 0.25] })], { r: [0, PI / 4, 0] });
+const basket = () => group([lathe([[0, 0], [0.3, 0], [0.42, 0.32], [0.37, 0.32], [0.27, 0.06], [0, 0.06]], C.wood2, { n: 12 }), ...[0.1, 0.2].map(y => lathe([[0.31 + y * 0.35, y], [0.34 + y * 0.35, y + 0.025], [0.31 + y * 0.35, y + 0.05]], C.woodDark, { n: 12 })), lathe([[0.4, 0.29], [0.45, 0.32], [0.4, 0.36], [0.36, 0.32]], C.wood3, { n: 12 }),
+  ...Array.from({ length: 8 }, (_, i) => { const at = k => { const a = (k / 8) * PI; return [Math.cos(a) * 0.4, 0.33 + Math.sin(a) * 0.42, 0]; }; return bar(at(i), at(i + 1), 0.03, C.woodDark, { n: 6 }); }), ball(0.3, C.straw, { s: [1, 0.3, 1], p: [0, 0.24, 0] })], { r: [0, 0.6, 0] });
 const deed = () => group([mesh(hull([[-0.5, 0, -0.5], [0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5], [-0.46, 0.2, -0.46], [0.46, 0.2, -0.46], [-0.46, 0.2, 0.46], [0.46, 0.2, 0.46]]), C.sand), box(0.8, 0.05, 0.8, C.grass, { p: [0, 0.19, 0] }), bar([0, 0.2, 0], [0, 0.95, 0], 0.03, C.post), box(0.36, 0.24, 0.03, C.magenta, { p: [0.19, 0.68, 0] })]);
-Object.assign(icons, { move: () => group([group([buildings.barn()], { s: 0.5, p: [0, 0.16, 0] }), box(1.0, 0.08, 1.0, C.leaf3)]), plank: () => boards('z'), stone: flags, spade, axe, land: deed, flowers: PLACED.flowers });
+Object.assign(icons, { move: () => group([group([buildings.barn()], { s: 0.5, p: [0, 0.16, 0] }), box(1.0, 0.08, 1.0, C.leaf3)]), plank: () => boards('z'), stone: flags, spade, axe, scythe, basket, land: deed, flowers: PLACED.flowers });
 for (const k of ['potSprout', 'bush1', 'bush2', 'bench', 'crates', 'lamp', 'potPineapple', 'potMango', 'palm1', 'palm2', 'palm3', 'tree1', 'tree2', 'scarecrow', 'well', 'rock1', 'rock2']) icons[k] = () => SPRITES[k]();
 export const ICONS = icons;
 export { plank, rock };

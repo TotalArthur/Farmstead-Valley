@@ -15,7 +15,7 @@ await Promise.all([
 ]);
 
 const vars = (list, pad = '  ') => list.map(x => `${pad}--${x.name}: ${x.value};`).join('\n');
-await writeFile(`${out}tokens.css`, `/* Farmstead Valley — generated from tokens.json */
+await writeFile(`${out}tokens.css`, `/* Farmstead Valley, generated from tokens.json */
 :root, [data-theme="light"] {\n${vars([...t.color.tokens, ...t.shadow.tokens])}\n}
 :root {\n${vars([...t.spacing.tokens, ...t.radius.tokens])}\n${Object.entries(t.type.families).map(([k, v]) => `  --font-${k}: ${v};`).join('\n')}\n}
 ${t.type.groups.flatMap(g => g.styles.map(s => `.${s.name} { font: ${s.fontWeight} ${s.fontSize}/${s.lineHeight} var(--font-${g.family}); }`)).join('\n')}

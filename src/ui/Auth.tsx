@@ -5,17 +5,8 @@ import { game } from '@/client/game';
 import { play } from '@/client/sound';
 import { ui, type Screen } from '@/client/ui';
 import { useWork } from './Account';
-import { Button, Icon } from './Bits';
+import { Button } from './Bits';
 
-const PERKS = [
-  { icon: 'wheat', title: 'Grow and harvest', text: 'Plant six crops, from wheat to pineapples. They keep growing while you are away.' },
-  { icon: 'egg', title: 'Raise animals and bake', text: 'Look after hens, cows and pigs, then turn what they make into bread, butter and cakes.' },
-  { icon: 'orders', title: 'Fill the truck', text: 'Pack orders for coins, and level up your Farmhouse.' },
-  { icon: 'land', title: 'Shape your island', text: 'Unlock new land, lay paths, and put every building where you like it.' },
-];
-const SAVED = [
-  { icon: 'barnIcon', title: 'Your farm, always safe' }, { icon: 'move', title: 'Play on any device' }, { icon: 'gem', title: 'Free, with no adverts' },
-];
 const go = (screen: Screen | null) => { play('tap'); ui.set({ screen }); };
 const Terms = () => <button type="button" className="inline" onClick={() => ui.set({ legal: 'terms' })}>Terms of Use</button>;
 const Privacy = () => <button type="button" className="inline" onClick={() => ui.set({ legal: 'privacy' })}>Privacy Policy</button>;
@@ -69,16 +60,12 @@ const Agree = ({ on, set }: { on: boolean; set: (v: boolean) => void }) => (
   <div className="agree"><input id="agree" type="checkbox" checked={on} onChange={e => set(e.target.checked)} /><p><label htmlFor="agree">I agree to the</label> <Terms /> and <Privacy />. <label htmlFor="agree">If I am under 13, a grown-up has said yes.</label></p></div>
 );
 
-function Welcome({ account }: { account: Account }) {
-  const { busy, problem, run } = useWork();
+function Welcome() {
   return (
     <section className="card welcome" aria-label="Welcome">
       <header><div><h1>Farmstead Valley</h1><p>Your own little island farm</p></div></header>
-      <ul className="perks">{PERKS.map(p => <li key={p.icon}><details name="perk"><summary><Icon id={p.icon} size={38} />{p.title}</summary><p>{p.text}</p></details></li>)}</ul>
-      <Problem text={problem} />
-      <Button disabled={busy} onClick={() => go('register')}>Create account</Button>
-      <Button tone="blue" disabled={busy} onClick={() => go('login')}>Log in</Button>
-      <button className="link" disabled={busy} onClick={() => { play('tap'); void run(async () => { await account.playAsGuest(); await game.enter(); ui.set({ screen: null }); }); }}>{busy ? 'Opening the gate' : 'Continue as guest'}</button>
+      <Button onClick={() => go('register')}>Create account</Button>
+      <Button tone="blue" onClick={() => go('login')}>Log in</Button>
       <p className="small">By playing you agree to our <Terms /> and <Privacy />.</p>
     </section>
   );
@@ -94,7 +81,7 @@ function useGoogle(account: Account) {
   });
   const ask = taken && (
     <Card title="Farm found" text="That Google account already has a farm. Open it?" back={() => setTaken(null)}>
-      <p className="warn">The guest farm on this device will be left behind for good.</p>
+      <p className="warn">The farm you have on this device will be left behind for good.</p>
       <Problem text={work.problem} />
       <Button disabled={work.busy} onClick={() => void work.run(() => game.leave(taken.open))}>{work.busy ? 'Opening' : 'Open my farm'}</Button>
       <Button tone="plain" disabled={work.busy} onClick={() => setTaken(null)}>Stay here</Button>
@@ -106,8 +93,7 @@ function useGoogle(account: Account) {
 function Register({ account, guest }: { account: Account; guest: boolean }) {
   const { busy, problem, start, ask } = useGoogle(account);
   return ask || (
-    <Card title={guest ? 'Save my farm' : 'Create account'} text={guest ? 'Keep the farm you have and open it anywhere.' : 'It takes about a minute.'} back={() => go(guest ? null : 'welcome')}>
-      <ul className="perks">{SAVED.map(p => <li key={p.icon}><Icon id={p.icon} size={38} />{p.title}</li>)}</ul>
+    <Card title={guest ? 'Save my farm' : 'Create account'} text={guest ? 'Farmers now need an account. Make one and your farm comes with you.' : undefined} back={guest ? undefined : () => go('welcome')}>
       <Problem text={problem} />
       <Button disabled={busy} onClick={() => go('email')}>Continue with email</Button>
       <GoogleButton busy={busy} onClick={start} />
@@ -163,7 +149,7 @@ function LogIn({ account, guest }: { account: Account; guest: boolean }) {
   };
   return google.ask || (
     <Card title="Welcome back" text="Log in to open your farm." back={() => go(guest ? 'register' : 'welcome')}>
-      {guest && <p className="warn">Logging in opens your saved farm. The guest farm on this device will be left behind.</p>}
+      {guest && <p className="warn">Logging in opens your saved farm. The one on this device will be left behind.</p>}
       <form onSubmit={submit} noValidate>
         <Field label="Email" type="email" name="email" autoComplete="username" inputMode="email" placeholder="you@example.com" value={email} onChange={setEmail} />
         <Field label="Password" type="password" name="password" autoComplete="current-password" value={password} onChange={setPassword} />
@@ -234,7 +220,7 @@ export function Auth({ account, screen }: { account: Account; screen: Screen | '
   const guest = account.info().kind === 'guest';
   return (
     <div className={`auth ${screen}`}>
-      {screen === 'welcome' ? <Welcome account={account} /> : screen === 'register' ? <Register account={account} guest={guest} /> : screen === 'email' ? <Email account={account} />
+      {screen === 'welcome' ? <Welcome /> : screen === 'register' ? <Register account={account} guest={guest} /> : screen === 'email' ? <Email account={account} />
         : screen === 'login' ? <LogIn account={account} guest={guest} /> : screen === 'forgot' ? <Forgot account={account} /> : screen === 'verify' ? <Verify account={account} /> : <Finish account={account} />}
     </div>
   );

@@ -2,9 +2,9 @@ import { useEffect, useReducer, useSyncExternalStore } from 'react';
 import { game } from './game';
 
 export type Panel =
-  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' } | { kind: 'tour' }
+  | { kind: 'orders' } | { kind: 'build' } | { kind: 'farmhouse' } | { kind: 'settings' }
   | { kind: 'store'; tab: 'silo' | 'barn' } | { kind: 'building'; id: string } | { kind: 'pen'; id: string }
-  | { kind: 'plot'; index: number } | { kind: 'seeds'; index?: number } | { kind: 'level'; level: number }
+  | { kind: 'plot'; index: number } | { kind: 'tools'; /** A pen, or `plot:3`. */ target: string } | { kind: 'level'; level: number }
   | { kind: 'land'; parcel: number };
 
 /** What a finger does to the farm while editing. Null when farming as usual. */
@@ -16,19 +16,26 @@ export type Edit =
 /** Account screens, which cover everything. Follows welcome, sign up, confirm email. */
 export type Screen = 'welcome' | 'register' | 'email' | 'login' | 'forgot' | 'verify';
 export type Legal = 'terms' | 'privacy';
-interface Ui { panel: Panel | null; seed: string | null; edit: Edit | null; screen: Screen | null; legal: Legal | null; /** Step of the walkthrough. */ tour: number | null }
+/** A tool in the player's hand. `id` is the crop to plant or the animal to tend. `stuck` means it stays there until put away. */
+export interface Hand { tool: 'scythe' | 'seed' | 'feed' | 'basket'; id: string; stuck: boolean }
+interface Ui { panel: Panel | null; hand: Hand | null; edit: Edit | null; screen: Screen | null; legal: Legal | null }
 export interface Box { x: number; y: number; w: number; h: number }
 
-let state: Ui = { panel: null, seed: null, edit: null, screen: null, legal: null, tour: null };
+let state: Ui = { panel: null, hand: null, edit: null, screen: null, legal: null };
+let user: ((x: number, y: number) => void) | null = null;
 let finder: ((target: string) => Box | null) | null = null;
 const listeners = new Set<() => void>();
 const lookers = new Set<(target: string) => void>();
 export const ui = {
   get: () => state,
   set(patch: Partial<typeof state>) { state = { ...state, ...patch }; listeners.forEach(f => f()); },
-  /** Opening anything else puts the seed bag away. */
-  open(panel: Panel | null) { ui.set({ panel, seed: panel?.kind === 'seeds' ? state.seed : null, edit: null }); },
-  edit(edit: Edit | null) { ui.set({ panel: null, seed: null, edit }); },
+  /** Opening anything puts the tool in hand away. */
+  open(panel: Panel | null) { ui.set({ panel, hand: null, edit: null }); },
+  edit(edit: Edit | null) { ui.set({ panel: null, hand: null, edit }); },
+  drop() { ui.set({ hand: null, panel: state.panel?.kind === 'tools' ? null : state.panel }); },
+  /** Use the tool in hand at a point on the page. The scene does the work. */
+  use(x: number, y: number) { user?.(x, y); },
+  onUse(f: (x: number, y: number) => void) { user = f; return () => { if (user === f) user = null; }; },
   /** Ask the camera to show something: a building id, `field` or `land`. */
   look(target: string) { lookers.forEach(f => f(target)); },
   onLook(f: (target: string) => void) { lookers.add(f); return () => { lookers.delete(f); }; },

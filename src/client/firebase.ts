@@ -1,7 +1,7 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import {
   connectAuthEmulator, createUserWithEmailAndPassword, EmailAuthProvider, getAuth, GoogleAuthProvider, linkWithCredential, linkWithPopup, onAuthStateChanged,
-  sendEmailVerification, sendPasswordResetEmail, signInAnonymously, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, type AuthError, type OAuthCredential,
+  sendEmailVerification, sendPasswordResetEmail, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, type AuthError, type OAuthCredential,
 } from 'firebase/auth';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { LEGAL_VERSION, type Player } from '@/core/player';
@@ -78,7 +78,6 @@ export async function openFirebase(options: FirebaseOptions): Promise<Backend> {
         const u = auth.currentUser, email = u?.email ?? u?.providerData.find(p => p.email)?.email ?? null;
         return { kind: !u ? 'none' : u.isAnonymous ? 'guest' : 'member', email, unconfirmed: !!u && !u.isAnonymous && !u.emailVerified && u.providerData.some(p => p.providerId === 'password') };
       },
-      playAsGuest: () => change(async () => { await signInAnonymously(auth); }),
       google: () => change(async () => {
         const u = auth.currentUser, provider = new GoogleAuthProvider();
         if (!u) { await signInWithPopup(auth, provider); return; }

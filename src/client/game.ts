@@ -3,12 +3,6 @@ import { LEGAL_VERSION, type Player } from '@/core/player';
 import { MAX_BATCH } from '@/core/protocol';
 import { AccountError, openBackend, type Backend } from './backend';
 
-const TOURED = 'fv:toured';
-export const rememberTour = () => { try { localStorage.setItem(TOURED, '1'); } catch { /* it may show again */ } };
-const forgetTour = () => { try { localStorage.removeItem(TOURED); } catch { /* storage blocked */ } };
-/** A brand new farm that hasn't been shown round yet. */
-export const wantsTour = (s: GameState) => { try { return s.level === 1 && !s.stats.harvest && !localStorage.getItem(TOURED); } catch { return false; } };
-
 type Listener = () => void;
 const clientId = Math.random().toString(36).slice(2);
 
@@ -142,10 +136,9 @@ class GameClient {
     }
     this.closed = true;
     try { await go(); } catch (e) { this.closed = false; throw e; }
-    forgetTour();
     location.reload();
   }
-  resetLocal() { this.backend?.reset?.(); forgetTour(); location.reload(); }
+  resetLocal() { this.backend?.reset?.(); location.reload(); }
 }
 
 export const game = new GameClient();

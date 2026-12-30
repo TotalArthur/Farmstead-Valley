@@ -11,8 +11,8 @@ export const Coins = ({ n, short }: { n: number; short?: boolean }) =>
   <span className={short ? 'price short' : 'price'}><Icon id="coin" size={24} />{n === 0 ? 'Free' : n.toLocaleString('en-GB')}</span>;
 export const Gems = ({ n }: { n: number }) => <span className="price"><Icon id="gem" size={22} />{n}</span>;
 
-export function Button({ children, onClick, tone = 'green', disabled, label }: { children: ReactNode; onClick: () => void; tone?: 'green' | 'blue' | 'pink' | 'plain'; disabled?: boolean; label?: string }) {
-  return <button className={`btn ${tone}`} disabled={disabled} aria-label={label} onClick={() => { play('tap'); onClick(); }}>{children}</button>;
+export function Button({ children, onClick, tone = 'green', disabled, label, name }: { /** Lets the guide find it. */ name?: string; children: ReactNode; onClick: () => void; tone?: 'green' | 'blue' | 'pink' | 'plain'; disabled?: boolean; label?: string }) {
+  return <button className={`btn ${tone}${name ? ` ${name}` : ''}`} disabled={disabled} aria-label={label} onClick={() => { play('tap'); onClick(); }}>{children}</button>;
 }
 export const act = (a: Action) => game.dispatch(a);
 

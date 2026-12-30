@@ -48,7 +48,7 @@ export function EditTray({ s, edit }: { s: GameState; edit: Edit }) {
       {edit.tool === 'remove' && edit.key ? <Removing s={s} id={edit.key} /> : <p className="hint">{hint}</p>}
       {edit.tool === 'path' && <Choices list={Object.entries(PATHS).map(([id, name]) => ({ id, name, coins: BALANCE.paths[id as keyof typeof PATHS] }))} chosen={edit.style} onPick={style => ui.set({ edit: { tool: 'path', style } })} />}
       {edit.tool === 'decor' && <Choices list={Object.entries(DECOR).map(([id, d]) => ({ id, ...d }))} chosen={edit.item} onPick={item => ui.set({ edit: { tool: 'decor', item } })} />}
-      <div className="tools">
+      <div className="kit">
         {TOOLS.map(([tool, name, icon, start]) => <button key={tool} aria-pressed={edit.tool === tool} onClick={() => { play('tap'); ui.set({ edit: start }); }}><Icon id={icon} size={34} />{name}</button>)}
         <Button onClick={() => ui.edit(null)}>Done</Button>
       </div>
