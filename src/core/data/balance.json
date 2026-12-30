@@ -1,0 +1,12 @@
+{
+  "start": { "coins": 40, "gems": 10, "hens": 2 },
+  "xpBase": 20, "xpPower": 1.8,
+  "orderMultiplier": 1.3, "orderXpPerCoin": 0.18,
+  "orderSlots": [3, 3, 4, 4, 5, 5, 6],
+  "deliverCooldown": 20, "binCooldown": 120,
+  "sellMultiplier": 0.6,
+  "storage": { "base": 40, "step": 20, "coins": 60, "coinsPower": 1.7, "seconds": 45, "maxPerFarmhouse": 2 },
+  "queue": { "start": 2, "max": 5, "gems": [3, 6, 9] },
+  "secondsPerGem": 300,
+  "gemsPerLevel": 2, "gemsPerFarmhouse": 3
+}

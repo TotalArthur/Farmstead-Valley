@@ -1,0 +1,6 @@
+{
+  "feedMill":  { "name": "Feed Mill",  "farmhouse": 1, "coins": 0,    "seconds": 0,    "xp": 0 },
+  "bakery":    { "name": "Bakery",     "farmhouse": 2, "coins": 120,  "seconds": 60,   "xp": 15 },
+  "sugarMill": { "name": "Sugar Mill", "farmhouse": 4, "coins": 700,  "seconds": 900,  "xp": 50 },
+  "dairy":     { "name": "Dairy",      "farmhouse": 5, "coins": 1500, "seconds": 1800, "xp": 90 }
+}
