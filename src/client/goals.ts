@@ -13,7 +13,7 @@ export const GOALS: Goal[] = [
   { text: 'Tap the hens again to collect eggs.', target: 'hen', done: count('gather', 1) },
   { text: 'Load the truck with an order from the board.', target: 'orders', done: count('deliver', 1) },
   { text: 'Upgrade the Farmhouse to unlock more.', target: 'farmhouse', done: s => s.farmhouse > 1 || !!s.stats['start:farmhouse'] },
-  { text: 'You have a land permit. Pick where to grow.', target: 'land', done: count('land', 1) },
+  { text: 'You have a land permit. Pick where to grow.', target: 'land', done: s => s.level < 2 || (s.stats.land ?? 0) > 0 },
   { text: 'Build the Bakery.', target: 'bakery', done: s => !!s.buildings.bakery || !!s.stats['start:bakery'] },
   { text: 'Fill 5 truck orders.', target: 'orders', done: count('deliver', 5) },
   { text: 'Upgrade the Farmhouse to level 3.', target: 'farmhouse', done: s => s.farmhouse >= 3 },

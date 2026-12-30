@@ -1,5 +1,5 @@
 // Pages: network first, so a new release shows at once. Art and code: serve from cache, refresh behind the scenes.
-const CACHE = 'farmstead-v2';
+const CACHE = 'farmstead-v3';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

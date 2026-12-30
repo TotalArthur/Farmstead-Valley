@@ -64,9 +64,15 @@ function extrude(loops, y0, y1, color, opts = {}) {
   return mesh(g, color, opts);
 }
 
-export function buildGround(layout) {
+/** The map as a new player sees it: their own parcels, with the harbour road carried over open water. */
+const homeMap = data.map.map((row, z) => [...row].map((c, x) => {
+  const p = Math.floor(z / data.parcel) * data.columns + Math.floor(x / data.parcel);
+  return z < data.parcel * data.columns && data.start.land.includes(p) ? c : c === 'r' || c === '#' ? '#' : '.';
+}).join(''));
+
+export function buildGround(layout, home = false) {
   setSeed(42);
-  const { map } = data, H = map.length, W = map[0].length, at = (i, j) => map[j]?.[i];
+  const map = home ? homeMap : data.map, H = map.length, W = map[0].length, at = (i, j) => map[j]?.[i];
   const [, G, T] = layout.heights, kids = [];
   const land = field((i, j) => isLand(at(i, j)), 0.54, 0.26), terr = field((i, j) => isTerrace(at(i, j)), 0.54, 0.26);
 
@@ -106,7 +112,7 @@ export function buildGround(layout) {
       }
     }
   }));
-  for (const [x, z, r] of layout.seaRocks) {
+  for (const [x, z, r] of home ? [] : layout.seaRocks) {
     const g = group([rock(r, r * 0.55, pick([C.rock, C.rock2]))], { p: [x, -0.02, z] }); kids.push(g);
     const m = new THREE.Mesh(new THREE.CircleGeometry(r + 0.07, 14).rotateX(-Math.PI / 2), foam); m.position.set(x, 0.004, z); m.scale.z = 0.88; g.userData.sea = true; kids.push(m);
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ANIMALS, CROPS, FARMHOUSE, ITEMS, RECIPES, orderCoins, sellPrice, timeLeft, xpToNext } from '@/core/config';
 import { act, isRipe, newGame, orderable, room, settle, stored, upgrade, type Action, type GameState } from '@/core/engine';
-import { canClaim, canPlace, cellNo, DECOR, landCost, occupant, onOwnLand, PARCELS, permits, SCENERY, sizeOf, tile, WORLD } from '@/core/land';
+import { canClaim, canPlace, cellNo, DECOR, landCost, landOpen, occupant, onOwnLand, PARCELS, permits, SCENERY, sizeOf, tile, WORLD } from '@/core/land';
 import { applyBatch } from '@/core/protocol';
 
 const T0 = 1_800_000_000_000;
@@ -142,6 +142,15 @@ describe('land and layout', () => {
     for (const [x, z] of WORLD.start.paths) expect(occupant(newGame(T0, 1), x, z)).toBeNull();
     for (const t of WORLD.scenery) { expect(SCENERY[t.s]).toBeDefined(); expect('sgSG').toContain(tile(t.x, t.z)); }
     expect(WORLD.map.every(r => r.length === WORLD.map[0].length)).toBe(true);
+  });
+  it('starts every player on the same island, whatever their seed', () => {
+    const island = (seed: number) => { const { rng: _r, orders: _o, ...rest } = newGame(T0, seed); return rest; };
+    for (const seed of [2, 99, 2 ** 32 - 1]) expect(island(seed)).toEqual(island(1));
+  });
+  it('keeps the rest of the island hidden at level 1', () => {
+    const one = newGame(T0, 1);
+    expect([landOpen(one), permits(one)]).toEqual([false, 0]);
+    expect(landOpen({ ...one, level: 2 })).toBe(true);
   });
   it('moves buildings, plots and lifts paths underneath', () => {
     let s = act(newGame(T0, 1), { type: 'move', key: 'barn', x: 12, z: 16 }, T0);

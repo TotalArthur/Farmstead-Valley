@@ -1,6 +1,6 @@
 // Runs inside headless Chromium. window.art.* is called by render.mjs.
 import { LIGHT, SHADOW, THREE, setSeed } from './kit.js';
-import { ICONS, PATHS, SPRITES } from './models.js';
+import { footprint, ICONS, PATHS, SPRITES, squares } from './models.js';
 import { buildGround, world } from './ground.js';
 import layout from '../../src/game/layout.json';
 
@@ -36,6 +36,12 @@ const FRONT = new THREE.Vector3(0.75, 0.85, 0.12).normalize();
 const SIZE = 900;
 window.art = {
   sprites: Object.keys(SPRITES), flat: Object.keys(PATHS), icons: Object.keys(ICONS), size: SIZE, ss: SS,
+  /** Anything that covers ground outside its own squares. */
+  spills: () => Object.keys(SPRITES).filter(squares).flatMap(n => {
+    setSeed(n.length * 31 + n.charCodeAt(0));
+    const half = squares(n) / 2, b = footprint(SPRITES[n]());
+    return Math.max(-b[0], -b[1], b[2], b[3]) > half ? [`${n} covers ${b.map(v => v.toFixed(2))}, limit ${half}`] : [];
+  }),
   sprite(name) { setSeed(name.length * 31 + name.charCodeAt(0)); return shot(stage(SPRITES[name](), { w: SIZE, h: SIZE, cy: 150, reach: 3.4, tint: ANIMALS.includes(name) ? SOFT : SHADOW })); },
   shadow(name) {
     setSeed(name.length * 31 + name.charCodeAt(0));
@@ -50,8 +56,8 @@ window.art = {
     return shot(stage(o, { w: 260, h: 260, target: c.toArray(), reach: r * 1.6, map: 1024, scale: 125 / r, tint: SOFT, light: FRONT }));
   },
   /** One piece of the island, or a white cut-out of one parcel when `parcel` is given. Origin (0,0,0) lands at pixel (ox, oy). */
-  ground({ x, y, w, h, ss = SS, parcel = null }) {
-    const g = (window.island ??= buildGround(layout)), W = world.map[0].length, H = world.map.length;
+  ground({ x, y, w, h, ss = SS, parcel = null, home = false }) {
+    const g = ((window.islands ??= {})[home] ??= buildGround(layout, home)), W = world.map[0].length, H = world.map.length;
     const size = window.art.island();
     let object = g;
     if (parcel !== null) {
@@ -65,6 +71,11 @@ window.art = {
     }
     const cx = x + w / 2 - size.ox - ((W - H) / 2) * (layout.tileW / 2), cy = -(y + h / 2 - size.oy - ((W + H) / 2) * (layout.tileH / 2));
     return shot(stage(object, { w, h, cx, cy, target: [W / 2, 0, H / 2], reach: 26, map: 8192, ss }));
+  },
+  /** Box around the starter island and its pier, in the same pixels as the whole island. */
+  home() {
+    const { ox, oy } = window.art.island(), P = world.parcel, H = world.map.length, x = ox + ((world.road.x - H) * layout.tileW) / 2 - 100, y = oy + P * layout.tileH - 140;
+    return { x, y, w: ox + (P * layout.tileW) + 120 - x, h: oy + ((world.road.x + 1 + H) * layout.tileH) / 2 + 60 - y };
   },
   island() {
     const W = world.map[0].length, H = world.map.length;

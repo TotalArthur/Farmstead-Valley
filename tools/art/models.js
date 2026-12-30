@@ -1,5 +1,6 @@
 // Every object in the game, built from code. 1 unit = 1 tile, y is up, the camera looks from +x +z.
-import { C, ball, bar, box, cyl, group, hull, lathe, leaf, mesh, pick, ring, rnd } from './kit.js';
+import { sizeOf } from '../../src/core/land.ts';
+import { THREE, C, ball, bar, box, cyl, group, hull, lathe, leaf, mesh, pick, ring, rnd } from './kit.js';
 const PI = Math.PI;
 const spread = (n, r, f) => Array.from({ length: n }, (_, i) => { const a = i * 2.4 + 0.6, d = r * Math.sqrt((i + 0.5) / n); return f(Math.cos(a) * d, Math.sin(a) * d, i); });
 const four = (d, f) => [[-d, -d], [d, -d], [-d, d], [d, d]].map(([x, z], i) => f(x + rnd(-0.03, 0.03), z + rnd(-0.03, 0.03), i));
@@ -232,7 +233,35 @@ export const PATHS = {
   steps_x: () => steps(0), steps_z: () => steps(-PI / 2),
 };
 
-export const SPRITES = {
+// ---------- fitting things to the grid ----------
+/** Squares along each side that a sprite may cover, or 0 if it isn't tied to the grid. */
+export const squares = name => {
+  const id = name.replace(/(\d|Back|Front)$/, '');
+  if (name === 'site3') return 3;
+  if (/^(path|steps|truck|laden)_/.test(name) || ['boat', 'hen', 'cow', 'pig', 'board', 'lot'].includes(name)) return 0;
+  return name in buildings || name in pens ? sizeOf(id) : 1;
+};
+/** Ground a model covers: [min x, min z, max x, max z] of everything within a quarter of a unit of the floor. */
+export function footprint(o) {
+  const b = [Infinity, Infinity, -Infinity, -Infinity], v = new THREE.Vector3();
+  o.updateMatrixWorld(true);
+  o.traverse(m => {
+    const at = m.isMesh && m.geometry.attributes.position;
+    for (let i = 0; at && i < at.count; i++) {
+      v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld);
+      if (v.y < 0.25) { b[0] = Math.min(b[0], v.x); b[1] = Math.min(b[1], v.z); b[2] = Math.max(b[2], v.x); b[3] = Math.max(b[3], v.z); }
+    }
+  });
+  return b;
+}
+const GROW = { silo: 1.3, farmhouse1: 1.15 }; // these looked lost on their plots
+/** Centre a model on its squares and shrink it if it would spill over the edge. */
+const fit = (name, make) => () => {
+  const o = make(), [x0, z0, x1, z1] = footprint(o), s = Math.min(GROW[name] ?? 1, (squares(name) - 0.08) / Math.max(x1 - x0, z1 - z0));
+  return group([o], { s, p: [(-s * (x0 + x1)) / 2, 0, (-s * (z0 + z1)) / 2] });
+};
+
+const raw = {
   tree1: () => leafy([C.leaf, C.leaf3, C.leaf2]), tree2: () => leafy([C.pink, '#f7b3ae', C.pinkDark], C.white), ...PLACED, ...PATHS,
   palm1: () => palm(1.55, 0.35, 0.6), palm2: () => palm(1.1, 0.22, 3.6), palm3: () => palm(1.9, 0.5, -1.1),
   rock1: () => group([rock(0.4, 0.42, C.rock), group([rock(0.2, 0.2, C.rock2)], { p: [0.38, 0, 0.22] })]), rock2: () => group([rock(0.46, 0.34, C.rock2)]),
@@ -243,7 +272,9 @@ export const SPRITES = {
   crates: () => group([crate([F.pineapple, F.fruit, F.mango].map((f, i) => group([f(0.8)], { p: [-0.13 + i * 0.13, 0.02, (i % 2) * 0.05 - 0.02] }))), group([crate([0, 1, 2, 3].map(i => group([F.tomato(0.7)], { p: [-0.12 + (i % 2) * 0.2, 0.02, -0.06 + Math.floor(i / 2) * 0.12] })))], { p: [0.12, 0, 0.42], r: [0, 0.25, 0] })]),
   bed, ...Object.fromEntries(Object.entries(crops).map(([k, f]) => [`crop_${k}`, f])), ...buildings, ...pens, ...animals,
   ...Object.fromEntries([['s', 0], ['n', PI], ['e', PI / 2], ['w', -PI / 2]].flatMap(([k, a]) => [[`truck_${k}`, facing(truck, a)], [`laden_${k}`, facing(laden, a)]])), boat, lamp,
+  site3: () => group([buildings.site()], { s: 1.45 }),
 };
+export const SPRITES = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, squares(k) ? fit(k, f) : f]));
 const spade = () => group([bar([0, 0.3, 0], [0, 0.95, 0], 0.035, C.wood2, { n: 7 }), box(0.22, 0.05, 0.07, C.woodDark, { p: [0, 0.93, 0] }), mesh(hull([[-0.15, 0.34, 0.03], [0.15, 0.34, 0.03], [-0.14, 0.12, 0.03], [0.14, 0.12, 0.03], [0, 0, 0.02], [-0.15, 0.34, -0.03], [0.15, 0.34, -0.03], [0, 0, -0.02]]), C.metal)], { r: [0, PI / 4, 0] });
 const axe = () => group([group([bar([0, 0, 0], [0, 0.8, 0], 0.04, C.wood2, { n: 7 }), mesh(hull([[0, 0.78, 0.04], [0, 0.52, 0.04], [0, 0.78, -0.04], [0, 0.52, -0.04], [0.3, 0.86, 0], [0.34, 0.65, 0], [0.3, 0.44, 0]]), C.metal), box(0.09, 0.28, 0.1, C.red, { p: [0, 0.51, 0] })], { r: [0, 0, -0.4] })], { r: [0, PI / 4, 0] });
 const deed = () => group([mesh(hull([[-0.5, 0, -0.5], [0.5, 0, -0.5], [-0.5, 0, 0.5], [0.5, 0, 0.5], [-0.46, 0.2, -0.46], [0.46, 0.2, -0.46], [-0.46, 0.2, 0.46], [0.46, 0.2, 0.46]]), C.sand), box(0.8, 0.05, 0.8, C.grass, { p: [0, 0.19, 0] }), bar([0, 0.2, 0], [0, 0.95, 0], 0.03, C.post), box(0.36, 0.24, 0.03, C.magenta, { p: [0.19, 0.68, 0] })]);

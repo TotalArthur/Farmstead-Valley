@@ -24,6 +24,8 @@ const open = async () => {
   return page;
 };
 const main = await open();
+const spills = await main.evaluate(() => art.spills());
+if (spills.length) { console.error(`Too big for the grid:\n${spills.join('\n')}`); await browser.close(); process.exit(1); }
 const { sprites, flat, icons, size } = await main.evaluate(() => ({ sprites: art.sprites, flat: art.flat, icons: art.icons, size: art.size }));
 
 const jobs = [];
@@ -38,6 +40,7 @@ for (const n of icons) if (want(n) || want(`icon_${n}`)) jobs.push(async page =>
   await sharp(await sharp(png).trim().toBuffer()).resize(...(/^farmhouse/.test(n) ? [312, 312] : [152, 152]), { fit: 'contain', background: '#0000' }).extend({ top: 4, bottom: 4, left: 4, right: 4, background: '#0000' }).webp({ quality: 92 }).toFile(`${out}icons/${n}.webp`);
 });
 const land = await main.evaluate(() => art.island());
+const home = await main.evaluate(() => art.home());
 const CUT = 2, LAP = 2, chunks = [], masks = []; // chunks overlap by a hair so no seam shows when zoomed
 if (want('ground')) {
   const cw = Math.ceil(land.w / CUT), ch = Math.ceil(land.h / CUT);
@@ -46,6 +49,7 @@ if (want('ground')) {
     chunks.push({ x, y, w, h });
     jobs.push(async page => sharp(buf(await page.evaluate(o => art.ground(o), { x: x - 4, y: y - 4, w: w + 8, h: h + 8 }))).resize(w + 8, h + 8, { kernel: 'lanczos3' }).extract({ left: 4, top: 4, width: w, height: h }).webp({ quality: 90, alphaQuality: 90, effort: 5 }).toFile(`${out}ground${i}.webp`));
   }
+  jobs.push(async page => sharp(buf(await page.evaluate(o => art.ground(o), { ...home, home: true }))).resize(home.w, home.h, { kernel: 'lanczos3' }).webp({ quality: 90, alphaQuality: 90, effort: 5 }).toFile(`${out}home.webp`));
   for (let p = 0; p < land.parcels; p++) jobs.push(async page => {
     const k = 2, w = Math.floor(land.w / k), h = Math.floor(land.h / k);
     masks[p] = await sharp(buf(await page.evaluate(o => art.ground(o), { x: 0, y: 0, w: land.w, h: land.h, ss: 1 / k, parcel: p }))).resize(w, h).raw().toBuffer({ resolveWithObject: true });
@@ -59,7 +63,7 @@ if (want('app')) jobs.push(async page => {
 await Promise.all([main, await open(), await open()].map(async page => { while (jobs.length) await jobs.shift()(page); }));
 await browser.close();
 
-if (want('ground')) await writeFile(`${out}ground.json`, JSON.stringify({ ...land, chunks }));
+if (want('ground')) await writeFile(`${out}ground.json`, JSON.stringify({ ...land, home, chunks }));
 
 /** Smallest box holding every visible pixel. */
 function bounds({ data, info }) {

@@ -3,7 +3,7 @@ import layout from './layout.json';
 import { ANIMALS, BUILDINGS, CROPS, RECIPES, timeLeft } from '@/core/config';
 import { animalReady, has, isRipe, jobDone, type Action, type GameState } from '@/core/engine';
 import {
-  canClaim, canPlace, cellAt, cellNo, isRoad, landCost, levelAt, occupant, onOwnLand, PARCELS, parcelCentre, parcelOf, permits, SCENERY, sizeOf, WIDTH, WORLD, type Cell,
+  canClaim, canPlace, cellAt, cellNo, isRoad, landCost, landOpen, levelAt, occupant, onOwnLand, PARCELS, parcelCentre, parcelOf, permits, SCENERY, sizeOf, WIDTH, WORLD, type Cell,
 } from '@/core/land';
 import { currentGoal, isTutorial } from '@/client/goals';
 import { game } from '@/client/game';
@@ -15,7 +15,7 @@ type Point = { x: number; y: number };
 interface Thing { main: Img; shadow?: Img; frame: string; x: number; z: number; live: boolean; tint: number }
 interface Beast { img: Img; shadow: Img; x: number; z: number }
 interface Bubble { box: Phaser.GameObjects.Container; icon: Img; label: Phaser.GameObjects.Text; y: number }
-interface GroundInfo { w: number; h: number; ox: number; oy: number; chunks: { x: number; y: number }[] }
+interface GroundInfo { w: number; h: number; ox: number; oy: number; home: Point; chunks: { x: number; y: number }[] }
 type Mode = 'pan' | 'harvest' | 'plant' | 'carry' | 'path' | 'lift';
 
 const { heights, tileW, tileH } = layout;
@@ -23,6 +23,8 @@ const SHADOW = 0xa999c7, SEA = 0x00c49a, HAZE = 0x2a7f8a, FAR = 0x86bdb8;
 const D = { sea: -100, ground: -50, path: -40, bedShadow: -30, bed: -29, shadow: -28, haze: -25, grid: -20, mark: 8000, bubble: 9000, fx: 9500 };
 const OWN_ICONS = ['wheat', 'corn', 'carrot', 'sugarcane', 'tomato', 'pineapple', 'coin', 'xp', 'gem', 'builder', 'land'];
 const ROTATE = { s: [0, 1], n: [0, -1], e: [1, 0], w: [-1, 0] } as const;
+/** How far from the middle of the pen each animal can go before its nose is through the fence. */
+const ROAM: Record<string, number> = { hen: 0.98, cow: 0.68, pig: 0.78 };
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const heightAt = (x: number, z: number) => heights[levelAt(Math.floor(x), Math.floor(z))];
 const isPen = (id: string) => Object.hasOwn(ANIMALS, id);
@@ -34,6 +36,10 @@ export class FarmScene extends Phaser.Scene {
   private herds: Record<string, Beast[]> = {};
   private bubbles: Record<string, Bubble> = {};
   private haze: Img[] = [];
+  private mainland: Img[] = [];
+  /** The small island a new player sees. Gone once the rest is on show. */
+  private home: Img | null = null;
+  private levelled = { at: 0, seen: false };
   private waves: Phaser.GameObjects.TileSprite[] = [];
   private truck!: { img: Img; shadow: Img };
   private grid!: Phaser.GameObjects.Graphics;
@@ -58,6 +64,7 @@ export class FarmScene extends Phaser.Scene {
     this.load.json('groundInfo', 'ground.json');
     this.load.json('spritesInfo', 'sprites.json');
     for (let i = 0; i < 4; i++) this.load.image(`ground${i}`, `ground${i}.webp`);
+    this.load.image('home', 'home.webp');
     this.load.atlas('land', 'land.webp', 'land.json');
     this.load.json('landInfo', 'land.json');
     this.load.image('water', 'water.webp');
@@ -76,8 +83,9 @@ export class FarmScene extends Phaser.Scene {
 
     for (const [scale, color, alpha] of [[3.1, 0x00bb95, 0.75], [1.45, 0x4fdcb6, 0.62]] as const)
       this.waves.push(this.add.tileSprite(g.w / 2, g.h / 2, g.w + 5200, g.h + 5200, 'water').setTileScale(scale, scale * 0.6).setTint(color).setAlpha(alpha).setDepth(D.sea));
-    g.chunks.forEach((c, i) => this.add.image(c.x, c.y, `ground${i}`).setOrigin(0).setDepth(D.ground));
-    for (let i = 0; i < PARCELS; i++) { const c = cuts[`parcel${i}`].at; this.haze.push(this.add.image(c.x, c.y, 'land', `parcel${i}`).setOrigin(0).setScale(2).setTint(HAZE).setAlpha(0.5).setDepth(D.haze)); }
+    g.chunks.forEach((c, i) => this.mainland.push(this.add.image(c.x, c.y, `ground${i}`).setOrigin(0).setDepth(D.ground).setVisible(false)));
+    this.home = this.add.image(g.home.x, g.home.y, 'home').setOrigin(0).setDepth(D.ground + 1);
+    for (let i = 0; i < PARCELS; i++) { const c = cuts[`parcel${i}`].at; this.haze.push(this.add.image(c.x, c.y, 'land', `parcel${i}`).setOrigin(0).setScale(2).setTint(HAZE).setAlpha(0.5).setDepth(D.haze).setVisible(false)); }
     for (const b of layout.boats) { const img = this.sprite('boat', b.x, b.z); this.tweens.add({ targets: img, y: img.y + 5, angle: 1.5, duration: 1900, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); }
     this.truck = { img: this.sprite('truck_s', 0, 0), shadow: this.shadow('truck_s', 0, 0) };
     this.grid = this.add.graphics().setDepth(D.grid).setVisible(false);
@@ -188,9 +196,15 @@ export class FarmScene extends Phaser.Scene {
     this.lastSync = this.time.now;
     for (const t of this.things.values()) t.live = false;
 
+    if (this.home && landOpen(s) && this.mayReveal(first)) this.reveal(s, first);
     this.haze.forEach((h, i) => { if (s.land.includes(i) && h.visible && !h.getData('going')) { if (first) h.setVisible(false); else { h.setData('going', true); this.tweens.add({ targets: h, alpha: 0, duration: 900, onComplete: () => h.setVisible(false) }); } } });
     const tintAt = (x: number, z: number) => (s.land.includes(parcelOf(x, z)) ? 0xffffff : FAR);
-    WORLD.scenery.forEach((t, i) => { if (!s.cleared.includes(i)) this.put(`scenery:${i}`, t.s, t.x + 0.5, t.z + 0.5, { tint: tintAt(t.x, t.z) }); });
+    WORLD.scenery.forEach((t, i) => {
+      if (s.cleared.includes(i) || (this.home && !s.land.includes(parcelOf(t.x, t.z)))) return;
+      const thing = this.put(`scenery:${i}`, t.s, t.x + 0.5, t.z + 0.5, { tint: tintAt(t.x, t.z) });
+      // on the small island these would fall past the cliff and seem to float on the sea
+      thing.shadow?.setVisible(!this.home || !(t.x === WORLD.parcel || (t.z === WORLD.parcel && levelAt(t.x, t.z) === 2)));
+    });
     for (const d of s.decor) { const at = this.carry?.key === `decor:${d.id}` ? this.carry : d; this.put(`decor:${d.id}`, d.item, at.x + 0.5, at.z + 0.5, { pop: !first }); }
     this.syncPaths(s);
 
@@ -206,11 +220,11 @@ export class FarmScene extends Phaser.Scene {
     const ids = Object.keys(s.spots);
     for (const id of ids) {
       const { x, z } = this.centre(s, id)!;
-      if (id === 'orders') { this.put(id, 'board', x - 0.72, z - 0.1); if (!this.driving) this.parkTruck(x, z); }
+      if (id === 'orders') { this.put(id, 'board', x - 0.68, z - 0.1); if (!this.driving) this.parkTruck(x, z); }
       else if (isPen(id) && s.pens[id]) this.syncPen(id, s, x, z);
-      else this.put(id, id === 'farmhouse' ? `farmhouse${s.farmhouse < 4 ? 1 : s.farmhouse < 8 ? 2 : 3}` : s.buildings[id] || id === 'barn' || id === 'silo' ? id : 'site', x, z, { pop: !first });
+      else this.put(id, id === 'farmhouse' ? `farmhouse${s.farmhouse < 4 ? 1 : s.farmhouse < 8 ? 2 : 3}` : s.buildings[id] || id === 'barn' || id === 'silo' ? id : isPen(id) ? 'site3' : 'site', x, z, { pop: !first });
     }
-    if (edit?.tool === 'place') { const n = sizeOf(edit.target) / 2; this.put('ghost', isPen(edit.target) ? `${edit.target}Back` : edit.target, edit.x + n, edit.z + n).main.setAlpha(0.85); }
+    if (edit?.tool === 'place') { const n = sizeOf(edit.target) / 2; this.put('ghost', isPen(edit.target) ? `${edit.target}Back` : edit.target, edit.x + n, edit.z + n).main.setAlpha(0.85); if (isPen(edit.target)) this.put('ghost:front', `${edit.target}Front`, edit.x + n, edit.z + n, { bias: 1 }).main.setAlpha(0.85); }
     for (const [key, t] of this.things) if (!t.live) {
       this.things.delete(key);
       t.shadow?.destroy();
@@ -226,6 +240,24 @@ export class FarmScene extends Phaser.Scene {
     this.syncMarks(s, edit);
     this.syncBubbles(s, now, !!edit);
     this.syncArrow(s, now, !!edit);
+  }
+
+  /** Let the level up message have its moment, then show the new land once it is closed. */
+  private mayReveal(first: boolean) {
+    const l = this.levelled, open = ui.get().panel?.kind === 'level';
+    l.at ||= this.time.now;
+    l.seen ||= open;
+    return first || (!open && (l.seen || this.time.now - l.at > 3000));
+  }
+  private reveal(s: GameState, first: boolean) {
+    const old = this.home!, haze = this.haze.filter((_, i) => !s.land.includes(i));
+    this.home = null;
+    for (const o of [...this.mainland, ...haze]) o.setVisible(true);
+    const drop = () => { old.destroy(); this.textures.remove('home'); };
+    if (first || reduced()) { drop(); this.zoomAt(this.scale.width / 2, this.scale.height / 2, 1); return; }
+    this.tweens.add({ targets: this.mainland, alpha: { from: 0, to: 1 }, duration: 1100 });
+    this.tweens.add({ targets: haze, alpha: { from: 0, to: 0.5 }, duration: 1100 });
+    this.tweens.add({ targets: old, alpha: 0, delay: 1100, duration: 300, onComplete: drop });
   }
 
   private syncPaths(s: GameState) {
@@ -278,7 +310,7 @@ export class FarmScene extends Phaser.Scene {
           else if (pen.includes(null)) show(id, at.x, top, `i_${d.feed}`);
         } else if (id === 'orders' && s.orders.some(o => o.availableAt <= now && has(s, o.items))) show(id, img.x, top, 'i_coin');
       }
-      if (permits(s) > 0) for (let i = 0; i < PARCELS; i++) if (canClaim(s, i)) { const c = parcelCentre(i), p = this.iso(c.x, c.z, heights[1]), cost = landCost(s); show(`land:${i}`, p.x, p.y, 'i_land', cost ? String(cost) : 'Free'); }
+      if (!this.home && permits(s) > 0) for (let i = 0; i < PARCELS; i++) if (canClaim(s, i)) { const c = parcelCentre(i), p = this.iso(c.x, c.z, heights[1]), cost = landCost(s); show(`land:${i}`, p.x, p.y, 'i_land', cost ? String(cost) : 'Free'); }
     }
     for (const [id, b] of Object.entries(this.bubbles)) if (!shown.has(id)) b.box.setVisible(false);
   }
@@ -312,7 +344,7 @@ export class FarmScene extends Phaser.Scene {
     this.put(`${id}:front`, `${id}Front`, x, z, { bias: 80 });
     const herd = (this.herds[id] ??= []);
     while (herd.length < s.pens[id].length) {
-      const at = this.roomiest(id, null, () => [Math.random() * 1.05 - 0.1, Math.random() - 0.05]);
+      const at = this.roomiest(id, null, () => [Math.random() * ROAM[id] - 0.1, Math.random() * ROAM[id] - 0.05]);
       const a: Beast = { ...at, img: this.sprite(id, x, z), shadow: this.shadow(id, x, z) };
       herd.push(a);
       this.wander(id, a);
@@ -338,7 +370,7 @@ export class FarmScene extends Phaser.Scene {
   private wander(id: string, a: Beast) {
     this.time.delayedCall(900 + Math.random() * 4200, () => {
       const { x, z } = a, at = { x, z }, far = id === 'hen' ? 0.9 : 0.6;
-      const to = this.roomiest(id, a, () => [Phaser.Math.Clamp(x + (Math.random() - 0.5) * 2 * far, -0.15, 0.98), Phaser.Math.Clamp(z + (Math.random() - 0.5) * 2 * far, -0.05, 0.95)]);
+      const to = this.roomiest(id, a, () => [Phaser.Math.Clamp(x + (Math.random() - 0.5) * 2 * far, -0.15, ROAM[id]), Phaser.Math.Clamp(z + (Math.random() - 0.5) * 2 * far, -0.05, ROAM[id])]);
       Object.assign(a, to); // claim the spot before walking there
       const hops = Math.max(2, Math.round(Math.hypot(to.x - x, to.z - z) * (id === 'hen' ? 7 : 4)));
       a.img.setFlipX(to.x - to.z < x - z);
@@ -423,7 +455,7 @@ export class FarmScene extends Phaser.Scene {
       const { x, z } = cellAt(n);
       for (const [dx, dz] of Object.values(ROTATE)) {
         const X = x + dx, Z = z + dz, m = cellNo(X, Z);
-        if (X < 0 || X >= WIDTH || !levelAt(X, Z)) continue;
+        if (X < 0 || X >= WIDTH || !levelAt(X, Z) || (this.home && !isRoad(X, Z) && !onOwnLand(s, X, Z))) continue;
         const own = X >= o.x && X < o.x + 2 && Z >= o.z && Z < o.z + 2;
         const c = cost.get(n)! + (s.paths[m] || isRoad(X, Z) ? 1 : own || !occupant(s, X, Z) ? 4 : 60) + (levelAt(X, Z) !== levelAt(x, z) ? 8 : 0);
         if (c < (cost.get(m) ?? Infinity)) { cost.set(m, c); back.set(m, n); open.add(m); }
@@ -613,7 +645,7 @@ export class FarmScene extends Phaser.Scene {
     const w = this.cameras.main.getWorldPoint(p.x, p.y), k = this.bubbleScale();
     for (const [id, b] of Object.entries(this.bubbles)) if (b.box.visible && Math.abs(w.x - b.box.x) < 52 * k && w.y < b.box.y + 34 * k && w.y > b.box.y - 108 * k) return id.startsWith('land:') ? ui.open({ kind: 'land', parcel: Number(id.slice(5)) }) : this.tapSite(id, s);
     const c = this.cellUnder(p), parcel = c ? parcelOf(c.x, c.z) : -1;
-    if (parcel >= 0 && !s.land.includes(parcel)) { play('tap'); return ui.open({ kind: 'land', parcel }); }
+    if (!this.home && parcel >= 0 && !s.land.includes(parcel)) { play('tap'); return ui.open({ kind: 'land', parcel }); }
     const i = this.plotUnder(p);
     if (i >= 0) { play('tap'); return ui.open(s.plots[i] ? { kind: 'plot', index: i } : { kind: 'seeds', index: i }); }
     const key = this.pick(p);
@@ -644,7 +676,7 @@ export class FarmScene extends Phaser.Scene {
   // ---------- camera ----------
   private zoomRange() {
     const { width, height } = this.scale, dpr = Math.min(devicePixelRatio || 1, 2.5);
-    const min = Math.max(width / (this.origin.w + 500), Math.min(height / (this.origin.h + 700), width / 2600), 0.13);
+    const min = Math.max(width / (this.origin.w + 500), Math.min(height / (this.origin.h + 700), width / 2600), 0.13) * (this.home ? 1.7 : 1); // no point showing a new player miles of sea
     return { min, max: Math.max(min * 1.2, 0.95 * dpr), start: Phaser.Math.Clamp(Math.max(width / 2300, 0.48 * dpr), min, 0.95 * dpr) };
   }
   private zoomAt(x: number, y: number, factor: number) {
@@ -657,8 +689,9 @@ export class FarmScene extends Phaser.Scene {
   }
   private clampCamera() {
     const cam = this.cameras.main, { width, height } = this.scale;
-    cam.scrollX = Phaser.Math.Clamp(cam.scrollX, 500 - width / 2, this.origin.w - 500 - width / 2);
-    cam.scrollY = Phaser.Math.Clamp(cam.scrollY, 260 - height / 2, this.origin.h - 400 - height / 2);
+    const o = this.origin, [x0, x1, y0, y1] = this.home ? [o.x - 1300, o.x + 1100, o.y + 760, o.y + 2150] : [500, o.w - 500, 260, o.h - 400];
+    cam.scrollX = Phaser.Math.Clamp(cam.scrollX, x0 - width / 2, x1 - width / 2);
+    cam.scrollY = Phaser.Math.Clamp(cam.scrollY, y0 - height / 2, y1 - height / 2);
   }
 
   update(time: number, delta: number) {

@@ -62,6 +62,8 @@ export function findSpot(s: GameState, size: number, near: Cell, throughTrees = 
 // ---------- land permits: one for every level after the first, spent on a parcel you choose ----------
 const claimed = (s: GameState) => s.land.length - world.start.land.length;
 export const permits = (s: GameState) => Math.min(s.level - 1, PARCELS - world.start.land.length) - claimed(s);
+/** The rest of the island stays out of sight until the first permit, at level 2. */
+export const landOpen = (s: GameState) => s.level > 1 || claimed(s) > 0;
 export const landCost = (s: GameState) => BALANCE.landCoins[Math.min(claimed(s), BALANCE.landCoins.length - 1)];
 export const canClaim = (s: GameState, n: number) => !s.land.includes(n) && s.land.some(m => {
   const c = world.columns, dx = Math.abs((m % c) - (n % c)), dz = Math.abs(Math.floor(m / c) - Math.floor(n / c));

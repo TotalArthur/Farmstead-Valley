@@ -36,7 +36,7 @@ The client sends what it wants to do, never what it has. The server runs the sam
 
 ## Land and layout
 
-The island is a 32 by 32 grid split into 16 parcels. A new farm owns the middle four. Every level after the first earns one land permit, and the player picks which neighbouring parcel to spend it on. Prices are in `landCoins` in `balance.json`.
+The island is a 32 by 32 grid split into 16 parcels. Everyone starts on the same middle four, and the rest of the island stays hidden until level 2 (`docs/start.png`). Every level after the first earns one land permit, and the player picks which neighbouring parcel to spend it on. Prices are in `landCoins` in `balance.json`.
 
 Buildings, plots and decorations can stand on any free, level ground the player owns. Wild trees and rocks have to be cleared first. The rules for this are in `src/core/land.ts`, and the server checks them too.
 
@@ -79,6 +79,8 @@ Models are in `tools/art/models.js` and the palette is in `tools/art/kit.js`. Re
 ```bash
 npm run art -- cow bakery
 ```
+
+Each model is centred on the squares it takes up, and `npm run art` stops with an error if one covers ground outside them. Footprint sizes come from `sizeOf` in `src/core/land.ts`.
 
 Changing `world.json` or `layout.json` needs `npm run art -- ground`, which redraws the island and the haze over locked land.
 
