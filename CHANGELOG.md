@@ -2,14 +2,16 @@
 
 Newest first. The version at the top matches `package.json` and what players see in Settings.
 
+## 0.0.6 (2026-12-30)
+
+### Behind the scenes
+- New project rule: anything that affects the terms or privacy policy must update them in the same change
+
 ## 0.0.5 (2026-12-30)
 
 ### For players
 - The Terms of Use and Privacy Policy fill the screen and scroll, on phones, tablets and computers. The X stays in reach
 - Fixed: long panels ran off the bottom of small screens. Now every panel scrolls
-
-### Behind the scenes
-- New project rule: anything that affects the terms or privacy policy must update them in the same change
 
 ## 0.0.4 (2026-12-30)
 
